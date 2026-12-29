@@ -124,10 +124,11 @@ class SynthesisStore:
         channels: int,
         audio_filename: str | None = None,
         first_audio_latency_ms: float | None = None,
+        record_id: str | None = None,
     ) -> SynthesisRecord:
         multiplier = audio_seconds / generation_seconds if generation_seconds > 0 else None
         record = SynthesisRecord(
-            id=uuid.uuid4().hex,
+            id=record_id or uuid.uuid4().hex,
             timestamp=time.time(),
             text=text,
             model_id=model_id,

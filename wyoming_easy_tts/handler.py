@@ -26,8 +26,8 @@ class TtsEventHandler(AsyncEventHandler):
         self,
         registry: ModelRegistry,
         cache,
-        info_builder: Callable = build_info,
         *args,
+        info_builder: Callable = build_info,
         **kwargs,
     ) -> None:
         super().__init__(*args, **kwargs)

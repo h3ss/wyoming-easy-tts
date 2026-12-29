@@ -1,0 +1,195 @@
+"""Small threaded web UI for model testing and synthesis monitoring."""
+
+from __future__ import annotations
+
+import json
+import logging
+import threading
+import time
+import uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from importlib.resources import files
+from urllib.parse import unquote, urlsplit
+
+from .audio import WavAudioStore
+from .models import ModelRegistry
+from .sqlite_store import SynthesisStore
+
+_LOGGER = logging.getLogger(__name__)
+
+
+class WebUI:
+    def __init__(
+        self,
+        registry: ModelRegistry,
+        cache,
+        store: SynthesisStore,
+        audio_store: WavAudioStore,
+        host: str = "0.0.0.0",
+        port: int = 8080,
+    ) -> None:
+        self.registry = registry
+        self.cache = cache
+        self.store = store
+        self.audio_store = audio_store
+        self.host = host
+        self.port = port
+        self._server = None
+        self._thread = None
+        self._index_bytes = files("wyoming_easy_tts").joinpath("webui_index.html").read_bytes()
+
+    @property
+    def url(self) -> str:
+        return f"http://{self.host}:{self.port}"
+
+    def start(self) -> None:
+        if self._server is not None:
+            return
+        handler = self._make_handler()
+        try:
+            self._server = ThreadingHTTPServer((self.host, self.port), handler)
+        except OSError as exc:
+            raise RuntimeError(f"Could not start web UI on {self.host}:{self.port}: {exc}") from exc
+        self._server.daemon_threads = True
+        self.port = self._server.server_address[1]
+        self._thread = threading.Thread(target=self._server.serve_forever, name="wyoming-easy-tts-web", daemon=True)
+        self._thread.start()
+        _LOGGER.info("Web UI ready on %s", self.url)
+
+    def stop(self) -> None:
+        if self._server is None:
+            return
+        self._server.shutdown()
+        self._server.server_close()
+        if self._thread is not None:
+            self._thread.join(timeout=2)
+        self._server = None
+        self._thread = None
+
+    def _state(self) -> dict:
+        loaded = set(self.cache.loaded_ids())
+        models = []
+        for model in self.registry.list_models():
+            value = model.as_dict()
+            value["loaded"] = model.id in loaded
+            models.append(value)
+        syntheses = []
+        for record in self.store.recent_syntheses():
+            value = record.as_dict()
+            if record.audio_filename:
+                value["audio_url"] = f"api/audio/{record.audio_filename}"
+            syntheses.append(value)
+        return {
+            "models": models,
+            "stats": self.store.stats(),
+            "syntheses": syntheses,
+            "logs": self.store.recent_logs(),
+        }
+
+    def _make_handler(self):
+        ui = self
+
+        class DashboardHandler(BaseHTTPRequestHandler):
+            server_version = "WyomingEasyTTS/1.0"
+
+            def do_GET(self) -> None:
+                path = self._normalized_path()
+                if path in ("/", "/index.html"):
+                    self._send_bytes(ui._index_bytes, "text/html; charset=utf-8")
+                elif path == "/api/state":
+                    self._send_json(ui._state())
+                elif path == "/api/health":
+                    self._send_json({"status": "ok"})
+                elif path.startswith("/api/audio/"):
+                    self._send_audio(unquote(path.rsplit("/", 1)[-1]))
+                else:
+                    self._send_bytes(b"Not found\n", "text/plain; charset=utf-8", 404)
+
+            def do_POST(self) -> None:
+                if self._normalized_path() != "/api/test-voice":
+                    self._send_bytes(b"Not found\n", "text/plain; charset=utf-8", 404)
+                    return
+                try:
+                    length = int(self.headers.get("Content-Length", "0"))
+                    payload = json.loads(self.rfile.read(length))
+                    model_id = payload["model_id"]
+                    text = payload["text"]
+                    if not isinstance(text, str) or not text.strip():
+                        raise ValueError("Text cannot be empty")
+                    model = next((item for item in ui.registry.list_models() if item.id == model_id), None)
+                    if model is None:
+                        self._send_json({"error": "Unknown model"}, status=404)
+                        return
+                    request_started = time.perf_counter()
+                    adapter = ui.cache.touch(model.id)
+                    generation_started = time.perf_counter()
+                    chunks = list(adapter.synthesize(text))
+                    generation_seconds = time.perf_counter() - generation_started
+                    if not chunks:
+                        raise ValueError("Engine returned no audio")
+                    first = chunks[0]
+                    pcm = b"".join(chunk.pcm for chunk in chunks)
+                    record_id = uuid.uuid4().hex
+                    filename = ui.audio_store.save(
+                        pcm,
+                        record_id,
+                        rate=first.sample_rate,
+                        width=first.sample_width,
+                        channels=first.channels,
+                    )
+                    response_latency = (time.perf_counter() - request_started) * 1000
+                    record = ui.store.add_synthesis(
+                        text=text,
+                        model_id=model.id,
+                        model_name=model.name,
+                        engine=model.engine,
+                        audio_seconds=len(pcm) / (first.sample_rate * first.sample_width * first.channels),
+                        generation_seconds=generation_seconds,
+                        response_latency_ms=response_latency,
+                        first_audio_latency_ms=response_latency,
+                        audio_filename=filename,
+                        sample_rate=first.sample_rate,
+                        sample_width=first.sample_width,
+                        channels=first.channels,
+                        record_id=record_id,
+                    )
+                    self._send_json(
+                        {"record": record.as_dict(), "audio_url": f"api/audio/{filename}"},
+                        status=201,
+                    )
+                except Exception as exc:
+                    _LOGGER.warning("Test voice request failed: %s", exc)
+                    self._send_json({"error": str(exc)}, status=500)
+
+            def _normalized_path(self) -> str:
+                path = urlsplit(self.path).path
+                prefix = self.headers.get("X-Forwarded-Prefix") or self.headers.get("X-Ingress-Path")
+                if prefix:
+                    prefix = "/" + prefix.strip("/")
+                    if path == prefix or path.startswith(prefix + "/"):
+                        path = path[len(prefix):] or "/"
+                return path
+
+            def _send_json(self, value: dict, status: int = 200) -> None:
+                self._send_bytes(json.dumps(value).encode("utf-8"), "application/json; charset=utf-8", status)
+
+            def _send_audio(self, filename: str) -> None:
+                try:
+                    content = ui.audio_store.read(filename)
+                except (FileNotFoundError, ValueError):
+                    self._send_bytes(b"Not found\n", "text/plain; charset=utf-8", 404)
+                    return
+                self._send_bytes(content, "audio/wav")
+
+            def _send_bytes(self, content: bytes, content_type: str, status: int = 200) -> None:
+                self.send_response(status)
+                self.send_header("Content-Type", content_type)
+                self.send_header("Content-Length", str(len(content)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(content)
+
+            def log_message(self, format: str, *args) -> None:
+                _LOGGER.debug("Web UI: " + format, *args)
+
+        return DashboardHandler

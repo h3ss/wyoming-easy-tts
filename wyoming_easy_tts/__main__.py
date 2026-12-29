@@ -1,0 +1,79 @@
+"""Command-line entry point for Wyoming Easy TTS."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from functools import partial
+
+from wyoming.server import AsyncServer
+
+from .audio import WavAudioStore
+from .config import load_config
+from .device import resolve_device_backend
+from .engines.base import EngineError
+from .engines.piper import PiperAdapter
+from .handler import TtsEventHandler
+from .model_cache import ModelCache
+from .models import ModelRegistry
+from .sqlite_store import SynthesisStore
+from .webui import WebUI
+
+_LOGGER = logging.getLogger(__name__)
+
+
+def load_adapter(model, device: str):
+    if model.engine == "piper":
+        adapter = PiperAdapter(use_cuda=device in {"cuda", "rocm"})
+        adapter.load(model)
+        return adapter
+    raise EngineError(f"No adapter is available for engine {model.engine!r}")
+
+
+async def main(argv=None) -> None:
+    config = load_config(argv)
+    logging.basicConfig(level=logging.INFO)
+    _, device_backend = resolve_device_backend(config.values["device"])
+    audio_store = WavAudioStore(config.values["audio_dir"])
+    registry = ModelRegistry(config.values["db_path"])
+    store = SynthesisStore(
+        config.values["db_path"],
+        history_limit=config.values["history_limit"],
+        log_limit=config.values["log_limit"],
+        on_evict=lambda record: audio_store.delete(record.audio_filename),
+    )
+    cache = ModelCache(
+        config.values["model_slots"],
+        loader=lambda model: load_adapter(model, device_backend),
+        unloader=lambda adapter: adapter.unload(),
+    )
+    cache.reconcile(registry.list_models())
+    web_ui = None
+    if config.values["web_ui"]:
+        web_ui = WebUI(
+            registry,
+            cache,
+            store,
+            audio_store,
+            host=config.values["web_ui_host"],
+            port=config.values["web_ui_port"],
+        )
+        web_ui.start()
+    server = AsyncServer.from_uri(config.values["uri"])
+    try:
+        _LOGGER.info("Starting Wyoming Easy TTS on %s", config.values["uri"])
+        await server.run(partial(TtsEventHandler, registry, cache))
+    finally:
+        if web_ui is not None:
+            web_ui.stop()
+
+
+def run() -> None:
+    try:
+        asyncio.run(main())
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    run()
