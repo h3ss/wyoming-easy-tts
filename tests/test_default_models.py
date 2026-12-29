@@ -1,6 +1,14 @@
 from __future__ import annotations
 
-from wyoming_easy_tts.default_models import DEFAULT_MODEL_ID, DefaultModelBootstrap
+import subprocess
+import urllib.request
+from pathlib import Path
+
+from wyoming_easy_tts.default_models import (
+    DEFAULT_MODEL_ID,
+    DefaultModelBootstrap,
+    download_styletts2_default,
+)
 from wyoming_easy_tts.models import ModelRegistry
 from wyoming_easy_tts.packages import PackageImportResult
 
@@ -45,3 +53,21 @@ def test_bootstrap_reuses_existing_default(tmp_path):
 
     record = DefaultModelBootstrap(registry, download).ensure()
     assert record.id == DEFAULT_MODEL_ID
+
+
+def test_default_downloader_clones_source_and_fetches_checkpoint(tmp_path, monkeypatch):
+    def fake_run(command, check):
+        root = Path(command[-1])
+        (root / "ljinference.py").touch()
+        (root / "Models" / "LJSpeech").mkdir(parents=True)
+
+    def fake_urlretrieve(url, filename):
+        Path(filename).write_bytes(b"checkpoint")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    monkeypatch.setattr(urllib.request, "urlretrieve", fake_urlretrieve)
+    result = download_styletts2_default(tmp_path)
+
+    assert result.root == tmp_path / DEFAULT_MODEL_ID
+    assert result.metadata["engine"] == "styletts2"
+    assert (result.root / "Models" / "LJSpeech" / "epoch_2nd_00100.pth").is_file()

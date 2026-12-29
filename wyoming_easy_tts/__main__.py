@@ -11,8 +11,10 @@ from wyoming.server import AsyncServer
 from .audio import WavAudioStore
 from .config import load_config
 from .device import resolve_device_backend
+from .default_models import DefaultModelBootstrap, download_styletts2_default
 from .engines.base import EngineError
 from .engines.piper import PiperAdapter
+from .engines.styletts2 import StyleTTS2Adapter
 from .handler import TtsEventHandler
 from .model_cache import ModelCache
 from .models import ModelRegistry
@@ -22,9 +24,16 @@ from .webui import WebUI
 _LOGGER = logging.getLogger(__name__)
 
 
-def load_adapter(model, device: str):
+def load_adapter(model, device: str, diffusion_steps: int = 5):
     if model.engine == "piper":
         adapter = PiperAdapter(use_cuda=device in {"cuda", "rocm"})
+        adapter.load(model)
+        return adapter
+    if model.engine == "styletts2":
+        adapter = StyleTTS2Adapter(
+            use_cuda=device in {"cuda", "rocm"},
+            diffusion_steps=diffusion_steps,
+        )
         adapter.load(model)
         return adapter
     raise EngineError(f"No adapter is available for engine {model.engine!r}")
@@ -42,9 +51,14 @@ async def main(argv=None) -> None:
         log_limit=config.values["log_limit"],
         on_evict=lambda record: audio_store.delete(record.audio_filename),
     )
+    bootstrap = DefaultModelBootstrap(
+        registry,
+        lambda: download_styletts2_default(config.values["models_dir"]),
+    )
+    bootstrap.ensure()
     cache = ModelCache(
         config.values["model_slots"],
-        loader=lambda model: load_adapter(model, device_backend),
+        loader=lambda model: load_adapter(model, device_backend, config.values["diffusion_steps"]),
         unloader=lambda adapter: adapter.unload(),
     )
     cache.reconcile(registry.list_models())

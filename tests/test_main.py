@@ -38,3 +38,33 @@ def test_load_piper_adapter_uses_requested_device(monkeypatch):
 def test_unknown_engine_is_rejected():
     with pytest.raises(EngineError):
         main_module.load_adapter(model("unknown"), device="cpu")
+
+
+def test_load_styletts2_adapter_uses_device_and_diffusion_steps(monkeypatch, tmp_path):
+    checkpoint = tmp_path / "Models" / "LJSpeech" / "epoch_2nd_00100.pth"
+    checkpoint.parent.mkdir(parents=True)
+    checkpoint.touch()
+    record = ModelRecord(
+        id="default-styletts2-ljspeech",
+        name="StyleTTS2 LJSpeech",
+        engine="styletts2",
+        root=tmp_path,
+        metadata={"checkpoint": "Models/LJSpeech/epoch_2nd_00100.pth"},
+        protected=True,
+    )
+    created = {}
+
+    class FakeAdapter:
+        def __init__(self, use_cuda, diffusion_steps):
+            created["use_cuda"] = use_cuda
+            created["diffusion_steps"] = diffusion_steps
+
+        def load(self, model):
+            created["model"] = model
+
+    monkeypatch.setattr(main_module, "StyleTTS2Adapter", FakeAdapter)
+    adapter = main_module.load_adapter(record, device="cuda", diffusion_steps=7)
+    assert isinstance(adapter, FakeAdapter)
+    assert created["use_cuda"] is True
+    assert created["diffusion_steps"] == 7
+    assert created["model"].id == record.id
