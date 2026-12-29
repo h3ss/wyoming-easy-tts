@@ -1,0 +1,53 @@
+from __future__ import annotations
+
+import pytest
+
+from wyoming_easy_tts.model_cache import ModelCache, ModelCacheError
+from wyoming_easy_tts.models import ModelRecord
+
+
+def record(model_id):
+    return ModelRecord(
+        id=model_id,
+        name=model_id,
+        engine="fake",
+        root=model_id,
+        metadata={"name": model_id, "engine": "fake"},
+        protected=False,
+    )
+
+
+def test_loads_all_models_when_installed_fit_slots():
+    loaded = []
+    cache = ModelCache(2, lambda model: loaded.append(model.id) or model.id, lambda value: None)
+    cache.reconcile([record("a"), record("b")])
+
+    assert cache.loaded_ids() == ["a", "b"]
+    assert loaded == ["a", "b"]
+
+
+def test_touch_evicts_least_recently_used_model():
+    cache = ModelCache(1, lambda model: model.id, lambda value: None)
+    cache.reconcile([record("a"), record("b")])
+    assert cache.loaded_ids() == ["a"]
+
+    assert cache.touch("b") == "b"
+    assert cache.loaded_ids() == ["b"]
+    assert cache.touch("a") == "a"
+    assert cache.loaded_ids() == ["a"]
+
+
+def test_reconcile_unloads_removed_models():
+    unloaded = []
+    cache = ModelCache(2, lambda model: model.id, unloaded.append)
+    cache.reconcile([record("a"), record("b")])
+    cache.reconcile([record("b")])
+
+    assert cache.loaded_ids() == ["b"]
+    assert unloaded == ["a"]
+
+
+def test_touch_rejects_unknown_model():
+    cache = ModelCache(1, lambda model: model.id, lambda value: None)
+    with pytest.raises(ModelCacheError):
+        cache.touch("missing")
