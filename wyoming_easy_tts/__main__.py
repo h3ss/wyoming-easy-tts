@@ -57,6 +57,7 @@ async def main(argv=None) -> None:
             audio_store,
             host=config.values["web_ui_host"],
             port=config.values["web_ui_port"],
+            config=config,
         )
         web_ui.start()
     server = AsyncServer.from_uri(config.values["uri"])

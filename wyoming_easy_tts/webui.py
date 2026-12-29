@@ -12,6 +12,7 @@ from importlib.resources import files
 from urllib.parse import unquote, urlsplit
 
 from .audio import WavAudioStore
+from .config import ResolvedConfig, update_config_file
 from .models import ModelRegistry
 from .sqlite_store import SynthesisStore
 
@@ -27,11 +28,13 @@ class WebUI:
         audio_store: WavAudioStore,
         host: str = "0.0.0.0",
         port: int = 8080,
+        config: ResolvedConfig | None = None,
     ) -> None:
         self.registry = registry
         self.cache = cache
         self.store = store
         self.audio_store = audio_store
+        self.config = config
         self.host = host
         self.port = port
         self._server = None
@@ -84,7 +87,25 @@ class WebUI:
             "stats": self.store.stats(),
             "syntheses": syntheses,
             "logs": self.store.recent_logs(),
+            "config": self.config.ui_settings() if self.config is not None else [],
+            "config_path": self.config.path if self.config is not None else None,
         }
+
+    def _save_config(self, payload: dict) -> dict:
+        if self.config is None or not self.config.path:
+            raise ValueError("No configuration file is available")
+        settings = {item["key"]: item for item in self.config.ui_settings()}
+        key = payload.get("key")
+        if key not in settings:
+            raise ValueError("Unknown configuration setting")
+        setting = settings[key]
+        if not setting["editable"]:
+            raise PermissionError(f"{key} is overridden by {setting['overridden_by']}")
+        saved = update_config_file(self.config.path, {key: payload.get("value")})
+        self.config.values[key] = saved[key]
+        self.config.sources[key] = "file"
+        self.config.origins[key] = self.config.path
+        return {"saved": True, "key": key, "value": saved[key]}
 
     def _make_handler(self):
         ui = self
@@ -106,12 +127,28 @@ class WebUI:
                     self._send_bytes(b"Not found\n", "text/plain; charset=utf-8", 404)
 
             def do_POST(self) -> None:
-                if self._normalized_path() != "/api/test-voice":
+                path = self._normalized_path()
+                is_model_action = path.startswith("/api/models/") and path.endswith(("/rename", "/delete"))
+                if path not in {"/api/test-voice", "/api/config"} and not is_model_action:
                     self._send_bytes(b"Not found\n", "text/plain; charset=utf-8", 404)
                     return
                 try:
                     length = int(self.headers.get("Content-Length", "0"))
                     payload = json.loads(self.rfile.read(length))
+                    if path == "/api/config":
+                        self._send_json(ui._save_config(payload))
+                        return
+                    if is_model_action:
+                        model_id = path.split("/")[3]
+                        if path.endswith("/delete"):
+                            ui.registry.delete(model_id)
+                            ui.cache.reconcile(ui.registry.list_models())
+                            self._send_json({"deleted": True})
+                            return
+                        record = ui.registry.rename(model_id, payload["name"])
+                        ui.cache.reconcile(ui.registry.list_models())
+                        self._send_json(record.as_dict())
+                        return
                     model_id = payload["model_id"]
                     text = payload["text"]
                     if not isinstance(text, str) or not text.strip():
@@ -157,6 +194,8 @@ class WebUI:
                         {"record": record.as_dict(), "audio_url": f"api/audio/{filename}"},
                         status=201,
                     )
+                except PermissionError as exc:
+                    self._send_json({"error": str(exc)}, status=409)
                 except Exception as exc:
                     _LOGGER.warning("Test voice request failed: %s", exc)
                     self._send_json({"error": str(exc)}, status=500)

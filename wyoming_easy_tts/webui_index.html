@@ -5,20 +5,27 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Wyoming Easy TTS</title>
   <style>
-    :root { color-scheme: light dark; --bg: #101418; --surface: #1b222a; --ink: #edf2f7; --muted: #a7b2bf; --border: #344250; --accent: #7dd3fc; }
+    :root { color-scheme: light dark; --bg: #101418; --surface: #1b222a; --surface-2: #222c36; --ink: #edf2f7; --muted: #a7b2bf; --border: #344250; --accent: #7dd3fc; --danger: #fca5a5; }
     * { box-sizing: border-box; }
     body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 system-ui, sans-serif; }
     header, main { max-width: 1100px; margin: auto; padding: 20px; }
-    header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); }
+    header { display: flex; justify-content: space-between; align-items: center; gap: 16px; border-bottom: 1px solid var(--border); }
     h1 { font-size: 1.35rem; margin: 0; }
     h2 { font-size: 1rem; margin: 0 0 12px; }
-    section { margin-top: 24px; }
-    .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+    .tab-list { display: flex; gap: 4px; margin: 18px 0 0; }
+    [role="tab"] { border: 1px solid transparent; border-bottom: 2px solid var(--border); border-radius: 7px 7px 0 0; background: transparent; color: var(--muted); cursor: pointer; padding: 10px 16px; }
+    [role="tab"][aria-selected="true"] { color: var(--accent); border-color: var(--border); border-bottom-color: var(--accent); background: var(--surface); }
+    [role="tabpanel"] { padding-top: 20px; }
+    .panel, .model-card, .config-row { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+    .panel { margin-bottom: 20px; }
     label { display: block; color: var(--muted); font-size: .8rem; margin: 10px 0 5px; }
-    select, textarea, button { font: inherit; border: 1px solid var(--border); border-radius: 7px; padding: 9px; background: var(--bg); color: var(--ink); }
-    select, textarea { width: 100%; }
+    select, textarea, input, button { font: inherit; border: 1px solid var(--border); border-radius: 7px; padding: 9px; background: var(--bg); color: var(--ink); }
+    select, textarea, input[type="text"], input[type="number"] { width: 100%; }
     textarea { min-height: 90px; resize: vertical; }
     button { background: var(--accent); color: #082f49; cursor: pointer; font-weight: 700; margin-top: 10px; }
+    button.secondary { background: var(--surface-2); color: var(--ink); }
+    button.danger { background: transparent; color: var(--danger); }
+    button:disabled { cursor: not-allowed; opacity: .45; }
     audio { width: 100%; height: 38px; margin-top: 10px; }
     .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
     .stat { padding: 12px; border: 1px solid var(--border); border-radius: 8px; }
@@ -27,55 +34,107 @@
     .sample { border-top: 1px solid var(--border); padding: 12px 0; }
     .sample p { margin: 6px 0; }
     .muted { color: var(--muted); font-size: .8rem; }
-    #status { color: var(--accent); }
-    @media (max-width: 650px) { .stats { grid-template-columns: 1fr; } }
+    #status, #config-status { color: var(--accent); }
+    .model-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+    .model-card h3 { margin: 0 0 8px; font-size: 1.05rem; }
+    .badges { display: flex; gap: 6px; margin: 8px 0; }
+    .badge { border: 1px solid var(--border); border-radius: 999px; color: var(--muted); font-size: .72rem; padding: 2px 8px; }
+    .badge.loaded { color: var(--accent); border-color: var(--accent); }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .actions button { margin-top: 8px; }
+    .config-row { margin-bottom: 10px; }
+    .config-heading { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+    .config-heading strong { font-size: .9rem; }
+    .config-row input[type="checkbox"] { width: auto; margin: 8px 0; }
+    .config-row .source { color: var(--muted); font-size: .75rem; margin: 6px 0; }
+    .config-row .override { color: var(--danger); font-size: .75rem; margin: 6px 0; }
+    dialog { width: min(560px, calc(100% - 32px)); border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--ink); padding: 20px; }
+    dialog::backdrop { background: #0009; }
+    dialog .actions { justify-content: flex-end; }
+    [hidden] { display: none !important; }
+    @media (max-width: 650px) { header { align-items: flex-start; flex-direction: column; } .stats { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body>
-<header><h1>Wyoming Easy TTS</h1><span id="status">Connecting</span></header>
+<header>
+  <h1>Wyoming Easy TTS</h1><span id="status" aria-live="polite">Connecting</span>
+  <nav class="tab-list" role="tablist" aria-label="Dashboard sections">
+    <button id="tab-monitor" role="tab" aria-selected="true" aria-controls="panel-monitor">Monitor</button>
+    <button id="tab-models" role="tab" aria-selected="false" aria-controls="panel-models">Models</button>
+    <button id="tab-configuration" role="tab" aria-selected="false" aria-controls="panel-configuration">Configuration</button>
+  </nav>
+</header>
 <main>
-  <section class="panel" aria-labelledby="test-heading">
-    <h2 id="test-heading">Test voice</h2>
-    <label for="model-select">Installed model</label>
-    <select id="model-select"></select>
-    <label for="test-text">Text to speak</label>
-    <textarea id="test-text">Hello from Wyoming Easy TTS.</textarea>
-    <button id="generate" type="button">Generate</button>
-    <audio id="test-audio" controls></audio>
-  </section>
-  <section aria-labelledby="stats-heading">
-    <h2 id="stats-heading">Recent synthesis</h2>
+  <section id="panel-monitor" role="tabpanel" aria-labelledby="tab-monitor">
     <div class="stats">
       <div class="stat"><span>Samples</span><strong id="stat-count">—</strong></div>
       <div class="stat"><span>Mean realtime multiplier</span><strong id="stat-multiplier">—</strong></div>
       <div class="stat"><span>Mean response latency</span><strong id="stat-latency">—</strong></div>
     </div>
+    <section class="panel" aria-labelledby="history-heading" style="margin-top:20px">
+      <h2 id="history-heading">Recent generations</h2>
+      <div id="samples" class="muted">No samples yet.</div>
+    </section>
+    <section class="panel" aria-labelledby="logs-heading">
+      <h2 id="logs-heading">Recent logs</h2>
+      <div id="logs" class="muted">No logs yet.</div>
+    </section>
   </section>
-  <section><h2>Playback history</h2><div id="samples" class="muted">No samples yet.</div></section>
+  <section id="panel-models" role="tabpanel" aria-labelledby="tab-models" hidden>
+    <p class="muted">Test an installed model or manage its registry entry.</p>
+    <div id="models" class="model-grid"></div>
+  </section>
+  <section id="panel-configuration" role="tabpanel" aria-labelledby="tab-configuration" hidden>
+    <p class="muted">Settings marked as overridden are locked by a higher-precedence source. Saved changes require a service restart.</p>
+    <p class="muted">Config file: <code id="config-path">—</code></p>
+    <p id="config-status" aria-live="polite"></p>
+    <div id="config-settings"></div>
+  </section>
 </main>
+<dialog id="test-dialog" aria-labelledby="test-title">
+  <h2 id="test-title">Test voice</h2>
+  <label for="test-text">Text to speak</label>
+  <textarea id="test-text">Hello from Wyoming Easy TTS.</textarea>
+  <div class="actions">
+    <button id="test-generate" type="button">Generate</button>
+    <button id="test-close" class="secondary" type="button">Close</button>
+  </div>
+  <p id="test-error" class="muted" aria-live="polite"></p>
+  <audio id="test-audio" controls></audio>
+</dialog>
 <script>
-  const modelSelect = document.getElementById('model-select');
-  const testAudio = document.getElementById('test-audio');
   const samples = document.getElementById('samples');
-  let models = [];
+  const logs = document.getElementById('logs');
+  const modelsContainer = document.getElementById('models');
+  const configContainer = document.getElementById('config-settings');
+  const testDialog = document.getElementById('test-dialog');
+  const testAudio = document.getElementById('test-audio');
+  let activeModelId = null;
+  let latestState = null;
 
-  async function loadState() {
-    const response = await fetch('api/state');
-    const state = await response.json();
-    models = state.models || [];
-    const selected = modelSelect.value;
-    modelSelect.replaceChildren();
-    for (const model of models) {
-      const option = document.createElement('option');
-      option.value = model.id;
-      option.textContent = `${model.name} (${model.engine})`;
-      option.selected = model.id === selected;
-      modelSelect.append(option);
+  function activateTab(tab) {
+    for (const item of document.querySelectorAll('[role="tab"]')) {
+      const selected = item === tab;
+      item.setAttribute('aria-selected', String(selected));
+      document.getElementById(item.getAttribute('aria-controls')).hidden = !selected;
     }
-    document.getElementById('status').textContent = 'Online';
+  }
+  for (const tab of document.querySelectorAll('[role="tab"]')) {
+    tab.addEventListener('click', () => activateTab(tab));
+  }
+
+  function audioElement(url) {
+    const audio = document.createElement('audio');
+    audio.controls = true;
+    audio.src = url || '';
+    return audio;
+  }
+
+  function renderMonitor(state) {
     document.getElementById('stat-count').textContent = state.stats.count;
     document.getElementById('stat-multiplier').textContent = state.stats.mean_realtime_multiplier ?? '—';
-    document.getElementById('stat-latency').textContent = state.stats.mean_response_latency_ms == null ? '—' : `${state.stats.mean_response_latency_ms.toFixed(1)} ms`;
+    const latency = state.stats.mean_response_latency_ms;
+    document.getElementById('stat-latency').textContent = latency == null ? '—' : `${latency.toFixed(1)} ms`;
     samples.replaceChildren();
     if (!state.syntheses.length) samples.textContent = 'No samples yet.';
     for (const sample of state.syntheses) {
@@ -86,33 +145,164 @@
       const meta = document.createElement('p');
       meta.className = 'muted';
       meta.textContent = `${sample.model_name} · ${sample.response_latency_ms.toFixed(1)} ms`;
-      const audio = document.createElement('audio');
-      audio.controls = true;
-      audio.src = sample.audio_url || '';
-      card.append(text, meta, audio);
+      card.append(text, meta, audioElement(sample.audio_url));
       samples.append(card);
+    }
+    logs.replaceChildren();
+    if (!state.logs.length) logs.textContent = 'No logs yet.';
+    for (const entry of state.logs.slice(0, 8)) {
+      const line = document.createElement('p');
+      line.className = 'muted';
+      line.textContent = `${entry.level} ${entry.logger}: ${entry.message}`;
+      logs.append(line);
     }
   }
 
-  document.getElementById('generate').addEventListener('click', async () => {
-    const button = document.getElementById('generate');
+  function openTest(model) {
+    activeModelId = model.id;
+    document.getElementById('test-title').textContent = `Test ${model.name}`;
+    testAudio.src = '';
+    document.getElementById('test-error').textContent = '';
+    testDialog.showModal();
+  }
+
+  function renderModels(models) {
+    modelsContainer.replaceChildren();
+    if (!models.length) modelsContainer.textContent = 'No models installed.';
+    for (const model of models) {
+      const card = document.createElement('article');
+      card.className = 'model-card';
+      const title = document.createElement('h3');
+      title.textContent = model.name;
+      const badges = document.createElement('div');
+      badges.className = 'badges';
+      const engine = document.createElement('span');
+      engine.className = 'badge';
+      engine.textContent = model.engine;
+      const loaded = document.createElement('span');
+      loaded.className = `badge${model.loaded ? ' loaded' : ''}`;
+      loaded.textContent = model.loaded ? 'Loaded' : 'Not loaded';
+      badges.append(engine, loaded);
+      if (model.protected) {
+        const protectedBadge = document.createElement('span');
+        protectedBadge.className = 'badge';
+        protectedBadge.textContent = 'Protected';
+        badges.append(protectedBadge);
+      }
+      const actions = document.createElement('div');
+      actions.className = 'actions';
+      const test = document.createElement('button');
+      test.textContent = 'Test';
+      test.addEventListener('click', () => openTest(model));
+      const rename = document.createElement('button');
+      rename.className = 'secondary';
+      rename.textContent = 'Rename';
+      rename.addEventListener('click', async () => {
+        const name = window.prompt('New model name', model.name);
+        if (!name) return;
+        await post(`api/models/${model.id}/rename`, {name});
+        await loadState();
+      });
+      const remove = document.createElement('button');
+      remove.className = 'danger';
+      remove.textContent = 'Delete';
+      remove.disabled = model.protected;
+      remove.title = model.protected ? 'The default model cannot be deleted' : '';
+      remove.addEventListener('click', async () => {
+        if (!window.confirm(`Delete ${model.name}?`)) return;
+        await post(`api/models/${model.id}/delete`, {});
+        await loadState();
+      });
+      actions.append(test, rename, remove);
+      card.append(title, badges, actions);
+      modelsContainer.append(card);
+    }
+  }
+
+  function renderConfiguration(settings, path) {
+    document.getElementById('config-path').textContent = path || 'No config file';
+    configContainer.replaceChildren();
+    for (const setting of settings) {
+      const row = document.createElement('div');
+      row.className = 'config-row';
+      const heading = document.createElement('div');
+      heading.className = 'config-heading';
+      const title = document.createElement('strong');
+      title.textContent = setting.key;
+      const source = document.createElement('span');
+      source.className = 'source';
+      source.textContent = `Source: ${setting.source}`;
+      heading.append(title, source);
+      const input = document.createElement('input');
+      if (['bool', 'optional_bool'].includes(setting.kind)) {
+        input.type = 'checkbox';
+        input.checked = Boolean(setting.value);
+      } else {
+        input.type = setting.kind === 'int' ? 'number' : 'text';
+        input.value = setting.value ?? '';
+      }
+      input.disabled = !setting.editable;
+      input.title = setting.editable ? `${setting.cli} or ${setting.env}` : `Overridden by ${setting.overridden_by || 'UI-disabled setting'}`;
+      const override = document.createElement('p');
+      override.className = 'override';
+      override.textContent = setting.editable ? '' : `Locked: ${setting.overridden_by || 'not editable in the UI'}`;
+      const save = document.createElement('button');
+      save.textContent = 'Save';
+      save.disabled = !setting.editable;
+      save.addEventListener('click', async () => {
+        const value = input.type === 'checkbox' ? input.checked : input.type === 'number' ? Number(input.value) : input.value;
+        try {
+          await post('api/config', {key: setting.key, value});
+          document.getElementById('config-status').textContent = `${setting.key} saved to the YAML file.`;
+          await loadState();
+        } catch (error) {
+          document.getElementById('config-status').textContent = error.message;
+        }
+      });
+      row.append(heading, input, override, save);
+      configContainer.append(row);
+    }
+  }
+
+  async function post(url, body) {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(body),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || 'Request failed');
+    return result;
+  }
+
+  async function loadState() {
+    const response = await fetch('api/state');
+    const state = await response.json();
+    latestState = state;
+    document.getElementById('status').textContent = 'Online';
+    renderMonitor(state);
+    renderModels(state.models || []);
+    renderConfiguration(state.config || [], state.config_path);
+  }
+
+  document.getElementById('test-generate').addEventListener('click', async () => {
+    const button = document.getElementById('test-generate');
     button.disabled = true;
     try {
-      const response = await fetch('api/test-voice', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({model_id: modelSelect.value, text: document.getElementById('test-text').value})
+      const result = await post('api/test-voice', {
+        model_id: activeModelId,
+        text: document.getElementById('test-text').value,
       });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || 'Generation failed');
       testAudio.src = result.audio_url;
+      document.getElementById('test-error').textContent = '';
       await loadState();
     } catch (error) {
-      document.getElementById('status').textContent = error.message;
+      document.getElementById('test-error').textContent = error.message;
     } finally {
       button.disabled = false;
     }
   });
+  document.getElementById('test-close').addEventListener('click', () => testDialog.close());
   loadState().catch(error => document.getElementById('status').textContent = error.message);
 </script>
 </body>

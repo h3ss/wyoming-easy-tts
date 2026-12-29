@@ -112,6 +112,7 @@ class ResolvedConfig:
     values: dict[str, Any]
     sources: dict[str, str]
     origins: dict[str, str]
+    path: str | None = None
 
     def ui_settings(self) -> list[dict[str, Any]]:
         result = []
@@ -126,6 +127,10 @@ class ResolvedConfig:
                     "origin": self.origins[setting.key],
                     "editable": editable,
                     "overridden_by": "" if editable else self.origins[setting.key],
+                    "kind": setting.kind,
+                    "ui_editable": setting.ui_editable,
+                    "cli": setting.cli,
+                    "env": setting.env,
                 }
             )
         return result
@@ -145,6 +150,30 @@ def _read_yaml(path: Path) -> dict[str, Any]:
             raise ConfigError(f"Unknown configuration key {key!r} in {path}")
         values[setting.key] = _coerce(value, setting)
     return values
+
+
+def update_config_file(path: str | Path, updates: dict[str, Any]) -> dict[str, Any]:
+    """Atomically save validated values to the YAML configuration file."""
+    path = Path(path).expanduser()
+    existing = _read_yaml(path)
+    raw = {_SETTING_BY_KEY[key].yaml: value for key, value in existing.items()}
+    saved = {}
+    for key, value in updates.items():
+        setting = _SETTING_BY_KEY.get(key)
+        if setting is None:
+            raise ConfigError(f"Unknown configuration key {key!r}")
+        saved[key] = _coerce(value, setting)
+        raw[setting.yaml] = saved[key]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f"{path.name}.tmp")
+    try:
+        with temporary.open("w", encoding="utf-8") as handle:
+            yaml.safe_dump(raw, handle, sort_keys=True)
+        temporary.replace(path)
+    finally:
+        if temporary.exists():
+            temporary.unlink()
+    return saved
 
 
 def load_config(
@@ -206,4 +235,4 @@ def load_config(
         values[setting.key] = value
         sources[setting.key] = source
         origins[setting.key] = origin
-    return ResolvedConfig(values, sources, origins)
+    return ResolvedConfig(values, sources, origins, str(path))
