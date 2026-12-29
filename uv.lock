@@ -326,6 +326,15 @@ wheels = [
 ]
 
 [[package]]
+name = "ifaddr"
+version = "0.2.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/e8/ac/fb4c578f4a3256561548cd825646680edcadb9440f3f68add95ade1eb791/ifaddr-0.2.0.tar.gz", hash = "sha256:cc0cbfcaabf765d44595825fb96a99bb12c79716b73b44330ea38ee2b0c4aed4", size = 10485, upload-time = "2022-06-15T21:40:27.561Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/9c/1f/19ebc343cc71a7ffa78f17018535adc5cbdd87afb31d7c34874680148b32/ifaddr-0.2.0-py3-none-any.whl", hash = "sha256:085e0305cfe6f16ab12d72e2024030f5d52674afad6911bb1eee207177b8a748", size = 12314, upload-time = "2022-06-15T21:40:25.756Z" },
+]
+
+[[package]]
 name = "importlib-metadata"
 version = "10.2.0"
 source = { registry = "https://pypi.org/simple" }
@@ -779,11 +788,26 @@ wheels = [
 ]
 
 [[package]]
+name = "wyoming"
+version = "1.12.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/c0/27/5956042ad571708d138d232916d9e060e8c19fdc877e9bb11bcca084922d/wyoming-1.12.0.tar.gz", hash = "sha256:1b2a271bb1c487ec8daff9149be47c70bece010941b5c30eb558152460632a81", size = 53096, upload-time = "2026-11-30T21:29:33.014Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/9a/6e/459840cd6431be0c49f9e45fa1304c4d695a8d326f4e5fae220e61109b3d/wyoming-1.12.0-py3-none-any.whl", hash = "sha256:9100819d7914f6f0776508b701f378622fd321db1289cbc7e04c7570000e8f04", size = 47317, upload-time = "2026-11-30T21:29:31.91Z" },
+]
+
+[package.optional-dependencies]
+zeroconf = [
+    { name = "zeroconf" },
+]
+
+[[package]]
 name = "wyoming-easy-tts"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "pyyaml" },
+    { name = "wyoming", extra = ["zeroconf"] },
 ]
 
 [package.optional-dependencies]
@@ -801,8 +825,34 @@ requires-dist = [
     { name = "pytest-asyncio", marker = "extra == 'dev'", specifier = ">=0.23" },
     { name = "pyyaml", specifier = ">=6,<7" },
     { name = "twine", marker = "extra == 'dev'", specifier = ">=5" },
+    { name = "wyoming", extras = ["zeroconf"], specifier = ">=1.10.2,<2" },
 ]
 provides-extras = ["dev"]
+
+[[package]]
+name = "zeroconf"
+version = "0.88.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "ifaddr" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/b0/12/f7b493ac07f231d1cd57d2c04e0f03d69249bfd1c4a9caff29ab3bb5e873/zeroconf-0.88.0.tar.gz", hash = "sha256:9512aeeef9e4726f9566c9512b783970952e6a1a7904c0854b8ad3b9817fec6d", size = 150009, upload-time = "2023-08-29T02:56:24.327Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/8f/8a/86e49acd5223e14f84eadb69acce0f00d48f49f666ccd240a8976d14e6d2/zeroconf-0.88.0-cp311-cp311-macosx_11_0_x86_64.whl", hash = "sha256:789049ccd636836a81005fe514f5f289342052e9c7586bd549c44a148ac4bc0a", size = 1451165, upload-time = "2023-08-29T03:36:35.217Z" },
+    { url = "https://files.pythonhosted.org/packages/09/3d/3d0fc3c406a85fdba2371aa37c3669009a60561df4937b6eea5afb80c168/zeroconf-0.88.0-cp311-cp311-manylinux_2_17_i686.manylinux_2_5_i686.manylinux1_i686.manylinux2014_i686.whl", hash = "sha256:408563bbbaa03f04304352bf7488ded8da16ba95d20d086bb6faff5f0353efb8", size = 3686288, upload-time = "2023-08-29T03:36:37.741Z" },
+    { url = "https://files.pythonhosted.org/packages/b1/51/ec4471f898139052439d1aaab2a0bcb285a5f01ff69e9d3f85b08f217c45/zeroconf-0.88.0-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:e769d06ad77961f46a8fa9c06958b37bb5000cbe876d9f677c6288578c09d87c", size = 3744573, upload-time = "2023-08-29T03:36:39.587Z" },
+    { url = "https://files.pythonhosted.org/packages/f7/93/4725e4b94239043d6b73a5eb50a74ff8e877760803dfba4518b6eb107ac4/zeroconf-0.88.0-cp311-cp311-musllinux_1_1_i686.whl", hash = "sha256:07fc90e6a4d05bab41fa617a5f081ed73d2d9bc350512fd8612c9cee83ee2bd8", size = 3826646, upload-time = "2023-08-29T03:36:41.481Z" },
+    { url = "https://files.pythonhosted.org/packages/ec/48/1b5522733038407390723bc66b2db86155a553c7d9e2b623b79c68721bc8/zeroconf-0.88.0-cp311-cp311-musllinux_1_1_x86_64.whl", hash = "sha256:5aaffdb3c44b84ac75fe9f0cca8a6f354cd882bfb594337dc5ffc20f5557bed1", size = 3789293, upload-time = "2023-08-29T03:36:43.329Z" },
+    { url = "https://files.pythonhosted.org/packages/88/54/bb0168dd577ee999d04d6fec83cb4d060012c8650ab0889947e8f7ed6150/zeroconf-0.88.0-cp311-cp311-win32.whl", hash = "sha256:e0f583aea67a076c535a9d2a3f3690d280822b7fc0d1721b23228c5fe637d6d9", size = 1380050, upload-time = "2023-08-29T03:36:45.753Z" },
+    { url = "https://files.pythonhosted.org/packages/8c/2a/ae6f2b73d089a5b848534c657d82d4943d600c4701a47ff84d09a706d24f/zeroconf-0.88.0-cp311-cp311-win_amd64.whl", hash = "sha256:6cd582688be1f3bcdde0f9b28f50833a65b7de005bf6388fe003a59f2943f800", size = 1380052, upload-time = "2023-08-29T03:36:48.245Z" },
+    { url = "https://files.pythonhosted.org/packages/03/e5/a2ba48602b412420ad93c4b44849fe3129f5ab7639827421217032e7f37f/zeroconf-0.88.0-cp312-cp312-macosx_11_0_x86_64.whl", hash = "sha256:ae556591f65b1ea96f38b43f73cd003c3d8a43c7c6529bcdef46a09122321eec", size = 1450676, upload-time = "2023-08-29T03:36:50.622Z" },
+    { url = "https://files.pythonhosted.org/packages/59/12/85dbb66655f0227422f675876f02af496df80f475549d04d36afcf976b0f/zeroconf-0.88.0-cp312-cp312-manylinux_2_17_i686.manylinux_2_5_i686.manylinux1_i686.manylinux2014_i686.whl", hash = "sha256:1ca5dfc85e25a09bdd78c7063baa24434e40a6616a8c284d22086fd1fd60c598", size = 3686286, upload-time = "2023-08-29T03:36:52.782Z" },
+    { url = "https://files.pythonhosted.org/packages/0b/62/53655fabc99e4b79746cb86d768a6664294df70fe30f76b86a97b714828f/zeroconf-0.88.0-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:2eac559560b433844104a1d7e2e698dcb7ee24dd82011c59037fa3f661c7473e", size = 3744573, upload-time = "2023-08-29T03:36:55.353Z" },
+    { url = "https://files.pythonhosted.org/packages/4d/41/2c016aabb94acb9522b20ce46514f14d047abc79bf4684c7359b81e18e55/zeroconf-0.88.0-cp312-cp312-musllinux_1_1_i686.whl", hash = "sha256:ec37edd7e1fdb16a73369133d0b92ce0dc86a8cb72aed39c508465ceb42da04d", size = 3826647, upload-time = "2023-08-29T03:36:58.253Z" },
+    { url = "https://files.pythonhosted.org/packages/c0/b5/71a97da7760b0c629db8053051aca6a67af4b47c8149968b8662663649f2/zeroconf-0.88.0-cp312-cp312-musllinux_1_1_x86_64.whl", hash = "sha256:d995ac875075b6f1419870717ff99cd7839c8498d8a3af3cdfb313a212b06459", size = 3789293, upload-time = "2023-08-29T03:37:00.1Z" },
+    { url = "https://files.pythonhosted.org/packages/d9/dd/8ea2803a1f1cf2d37ce2818af8fb61fe6283923404a05e3c1e7a77211850/zeroconf-0.88.0-cp312-cp312-win32.whl", hash = "sha256:49f49e7b64e79f5de8245bc2c21e1554f350f81e234803257229daa9b44c3bcd", size = 1380049, upload-time = "2023-08-29T03:37:02.503Z" },
+    { url = "https://files.pythonhosted.org/packages/bd/ea/b4c97af50f001e2f6e37eb2faeb3996e84d0ef74625d32be77191bd3b878/zeroconf-0.88.0-cp312-cp312-win_amd64.whl", hash = "sha256:e96fb181535da79b7db2bd5a14ee462852205ef6f1060f71bf7b7782b2e45a53", size = 1380054, upload-time = "2023-08-29T03:37:04.816Z" },
+]
 
 [[package]]
 name = "zipp"
