@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import os
+import subprocess
 from types import SimpleNamespace
 
 import pytest
@@ -58,3 +60,12 @@ def test_piper_adapter_requires_loaded_voice():
     adapter = PiperAdapter(voice_factory=lambda path, use_cuda: object())
     with pytest.raises(EngineError):
         list(adapter.synthesize("Hello"))
+
+
+def test_piper_adapter_reports_cuda_process_memory(monkeypatch):
+    def fake_run(*args, **kwargs):
+        return SimpleNamespace(stdout=f"{os.getpid()}, 12 MiB\n")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    usage = PiperAdapter(use_cuda=True).memory_usage()
+    assert usage.cuda_peak_bytes == 12 * 1024 * 1024

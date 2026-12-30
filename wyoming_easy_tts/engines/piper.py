@@ -2,11 +2,35 @@
 
 from __future__ import annotations
 
+import os
+import subprocess
 from pathlib import Path
 from typing import Callable, Iterable
 
 from ..models import ModelRecord
 from .base import EngineAudio, EngineError, MemoryUsage
+
+
+def _cuda_process_memory_bytes() -> int | None:
+    try:
+        result = subprocess.run(
+            ["nvidia-smi", "--query-compute-apps=pid,used_memory", "--format=csv,noheader"],
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=5,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    for line in result.stdout.splitlines():
+        pid, _, memory = line.partition(",")
+        if pid.strip() != str(os.getpid()):
+            continue
+        try:
+            return int(memory.strip().split()[0]) * 1024 * 1024
+        except (ValueError, IndexError):
+            return None
+    return None
 
 
 class PiperAdapter:
@@ -49,8 +73,12 @@ class PiperAdapter:
             )
 
     def memory_usage(self) -> MemoryUsage:
+        process_rss = None
         try:
             import psutil
+
+            process_rss = psutil.Process().memory_info().rss
         except ImportError:
-            return MemoryUsage()
-        return MemoryUsage(process_rss_bytes=psutil.Process().memory_info().rss)
+            pass
+        cuda_peak = _cuda_process_memory_bytes() if self._use_cuda else None
+        return MemoryUsage(process_rss_bytes=process_rss, cuda_peak_bytes=cuda_peak)
