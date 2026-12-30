@@ -205,6 +205,27 @@ class SynthesisStore:
             "total_generation_seconds": sum(record.generation_seconds for record in records),
         }
 
+    def stats_by_model(self) -> dict:
+        groups = {}
+        for record in self.recent_syntheses():
+            group = groups.setdefault(
+                record.model_id,
+                {"model_name": record.model_name, "records": []},
+            )
+            group["records"].append(record)
+        result = {}
+        for model_id, group in groups.items():
+            records = group["records"]
+            multipliers = [record.realtime_multiplier for record in records if record.realtime_multiplier is not None]
+            result[model_id] = {
+                "model_id": model_id,
+                "model_name": group["model_name"],
+                "count": len(records),
+                "mean_response_latency_ms": mean([record.response_latency_ms for record in records]),
+                "mean_realtime_multiplier": mean(multipliers) if multipliers else None,
+            }
+        return result
+
     def add_log(self, *, level: str, logger: str, message: str) -> None:
         with self._lock:
             connection = self._open()

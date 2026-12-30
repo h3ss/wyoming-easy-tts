@@ -84,6 +84,7 @@
   </section>
   <section id="panel-models" role="tabpanel" aria-labelledby="tab-models" hidden>
     <p class="muted">Test an installed model or manage its registry entry.</p>
+    <button id="upload-open" type="button">Upload model</button>
     <div id="models" class="model-grid"></div>
   </section>
   <section id="panel-configuration" role="tabpanel" aria-labelledby="tab-configuration" hidden>
@@ -103,6 +104,19 @@
   </div>
   <p id="test-error" class="muted" aria-live="polite"></p>
   <audio id="test-audio" controls></audio>
+</dialog>
+<dialog id="upload-dialog" aria-labelledby="upload-title">
+  <h2 id="upload-title">Upload model</h2>
+  <label for="upload-name">Name</label>
+  <input id="upload-name" type="text" placeholder="Custom voice">
+  <label for="upload-files">Model files</label>
+  <input id="upload-files" type="file" multiple accept=".tar,.pth,.onnx,.onnx.json,.yml,.yaml">
+  <p class="muted">Piper uploads require an .onnx checkpoint and .onnx.json config. StyleTTS 2 uploads accept .pth files with an optional YAML config; .tar voice packages are also supported.</p>
+  <div class="actions">
+    <button id="upload-submit" type="button">Upload</button>
+    <button id="upload-close" class="secondary" type="button">Close</button>
+  </div>
+  <p id="upload-error" class="muted" aria-live="polite"></p>
 </dialog>
 <script>
   const samples = document.getElementById('samples');
@@ -132,9 +146,25 @@
     return audio;
   }
 
+  function formatBytes(value) {
+    if (value == null) return '—';
+    const units = ['B', 'KiB', 'MiB', 'GiB'];
+    let size = Number(value);
+    let unit = 0;
+    while (size >= 1024 && unit < units.length - 1) {
+      size /= 1024;
+      unit += 1;
+    }
+    return `${size.toFixed(unit ? 1 : 0)} ${units[unit]}`;
+  }
+
+  function formatMultiplier(value) {
+    return value == null ? '—' : Number(value).toFixed(1);
+  }
+
   function renderMonitor(state) {
     document.getElementById('stat-count').textContent = state.stats.count;
-    document.getElementById('stat-multiplier').textContent = state.stats.mean_realtime_multiplier ?? '—';
+    document.getElementById('stat-multiplier').textContent = formatMultiplier(state.stats.mean_realtime_multiplier);
     const latency = state.stats.mean_response_latency_ms;
     document.getElementById('stat-latency').textContent = latency == null ? '—' : `${latency.toFixed(1)} ms`;
     samples.replaceChildren();
@@ -191,6 +221,20 @@
         protectedBadge.textContent = 'Protected';
         badges.append(protectedBadge);
       }
+      const memory = model.memory || {};
+      const memoryInfo = document.createElement('p');
+      memoryInfo.className = 'muted';
+      memoryInfo.textContent = model.loaded
+        ? `VRAM: ${formatBytes(memory.cuda_peak_bytes)} · RAM: ${formatBytes(memory.process_rss_bytes)}`
+        : 'Not loaded';
+      const statsInfo = document.createElement('p');
+      statsInfo.className = 'muted';
+      if (model.stats) {
+        const latency = model.stats.mean_response_latency_ms;
+        statsInfo.textContent = `${model.stats.count} samples · ${latency == null ? '—' : `${latency.toFixed(1)} ms`} · ${formatMultiplier(model.stats.mean_realtime_multiplier)}×`;
+      } else {
+        statsInfo.textContent = 'No generations yet';
+      }
       const actions = document.createElement('div');
       actions.className = 'actions';
       const test = document.createElement('button');
@@ -216,7 +260,7 @@
         await loadState();
       });
       actions.append(test, rename, remove);
-      card.append(title, badges, actions);
+      card.append(title, badges, memoryInfo, statsInfo, actions);
       modelsContainer.append(card);
     }
   }
@@ -320,6 +364,32 @@
     }
   });
   document.getElementById('test-close').addEventListener('click', () => testDialog.close());
+  const uploadDialog = document.getElementById('upload-dialog');
+  document.getElementById('upload-open').addEventListener('click', () => uploadDialog.showModal());
+  document.getElementById('upload-close').addEventListener('click', () => uploadDialog.close());
+  document.getElementById('upload-submit').addEventListener('click', async () => {
+    const button = document.getElementById('upload-submit');
+    const files = document.getElementById('upload-files').files;
+    if (!files.length) {
+      document.getElementById('upload-error').textContent = 'Choose at least one model file.';
+      return;
+    }
+    const form = new FormData();
+    form.append('name', document.getElementById('upload-name').value);
+    for (const file of files) form.append('file', file, file.name);
+    button.disabled = true;
+    try {
+      const response = await fetch('api/models/upload', {method: 'POST', body: form});
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Upload failed');
+      uploadDialog.close();
+      await loadState();
+    } catch (error) {
+      document.getElementById('upload-error').textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  });
   loadState().catch(error => document.getElementById('status').textContent = error.message);
 </script>
 </body>

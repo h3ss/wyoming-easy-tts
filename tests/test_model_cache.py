@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import pytest
 
+from wyoming_easy_tts.engines.base import MemoryUsage
 from wyoming_easy_tts.model_cache import ModelCache, ModelCacheError
 from wyoming_easy_tts.models import ModelRecord
 
@@ -51,3 +52,16 @@ def test_touch_rejects_unknown_model():
     cache = ModelCache(1, lambda model: model.id, lambda value: None)
     with pytest.raises(ModelCacheError):
         cache.touch("missing")
+
+
+def test_memory_usage_collects_loaded_adapters():
+    class Adapter:
+        def memory_usage(self):
+            return MemoryUsage(process_rss_bytes=123, cuda_peak_bytes=456)
+
+    cache = ModelCache(1, lambda model: Adapter(), lambda value: None)
+    cache.reconcile([record("a")])
+
+    usage = cache.memory_usage()
+    assert usage["a"].process_rss_bytes == 123
+    assert usage["a"].cuda_peak_bytes == 456

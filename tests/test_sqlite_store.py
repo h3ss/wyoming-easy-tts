@@ -52,3 +52,16 @@ def test_zero_generation_has_no_realtime_multiplier(tmp_path):
     store = SynthesisStore(tmp_path / "history.db")
     record = add(store, generation_seconds=0.0)
     assert record.realtime_multiplier is None
+
+
+def test_stats_by_model_groups_metrics(tmp_path):
+    store = SynthesisStore(tmp_path / "history.db")
+    add(store, model_id="voice-1", model_name="One", response_latency_ms=100.0)
+    add(store, model_id="voice-1", model_name="One", response_latency_ms=300.0)
+    add(store, model_id="voice-2", model_name="Two", response_latency_ms=50.0)
+
+    stats = store.stats_by_model()
+    assert stats["voice-1"]["count"] == 2
+    assert stats["voice-1"]["mean_response_latency_ms"] == pytest.approx(200.0)
+    assert stats["voice-1"]["mean_realtime_multiplier"] == pytest.approx(2.0)
+    assert stats["voice-2"]["count"] == 1

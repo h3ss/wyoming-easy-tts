@@ -8,7 +8,7 @@ import pytest
 
 from wyoming_easy_tts.audio import WavAudioStore
 from wyoming_easy_tts.config import load_config
-from wyoming_easy_tts.engines.base import EngineAudio
+from wyoming_easy_tts.engines.base import EngineAudio, MemoryUsage
 from wyoming_easy_tts.models import ModelRegistry
 from wyoming_easy_tts.sqlite_store import SynthesisStore
 from wyoming_easy_tts.webui import WebUI
@@ -28,6 +28,9 @@ class FakeCache:
 
     def touch(self, model_id):
         return FakeAdapter()
+
+    def memory_usage(self):
+        return {"voice-1": MemoryUsage(process_rss_bytes=123, cuda_peak_bytes=456)}
 
 
 def test_webui_generates_and_serves_test_voice(tmp_path):
@@ -178,5 +181,78 @@ def test_webui_deletes_model(tmp_path):
         assert result["deleted"] is True
         assert registry.get("voice-1") is None
         assert not root.exists()
+    finally:
+        ui.stop()
+
+
+def test_webui_state_includes_model_metrics(tmp_path):
+    registry = ModelRegistry(tmp_path / "models.db")
+    root = tmp_path / "voice"
+    root.mkdir()
+    registry.register("voice-1", {"name": "Test voice", "engine": "piper"}, root)
+    store = SynthesisStore(tmp_path / "history.db")
+    store.add_synthesis(
+        text="Hello",
+        model_id="voice-1",
+        model_name="Test voice",
+        engine="piper",
+        audio_seconds=2.0,
+        generation_seconds=1.0,
+        response_latency_ms=100.0,
+        sample_rate=22050,
+        sample_width=2,
+        channels=1,
+    )
+    ui = WebUI(
+        registry,
+        FakeCache(),
+        store,
+        WavAudioStore(tmp_path / "audio"),
+        host="127.0.0.1",
+        port=0,
+    )
+    ui.start()
+    try:
+        with urlopen(ui.url + "/api/state") as response:
+            state = json.load(response)
+        model = state["models"][0]
+        assert model["stats"]["count"] == 1
+        assert model["stats"]["mean_realtime_multiplier"] == 2.0
+        assert model["memory"]["process_rss_bytes"] == 123
+        assert model["memory"]["cuda_peak_bytes"] == 456
+    finally:
+        ui.stop()
+
+
+def test_webui_uploads_model(tmp_path):
+    registry = ModelRegistry(tmp_path / "models.db")
+    ui = WebUI(
+        registry,
+        FakeCache(),
+        SynthesisStore(tmp_path / "history.db"),
+        WavAudioStore(tmp_path / "audio"),
+        host="127.0.0.1",
+        port=0,
+        models_dir=tmp_path / "models",
+    )
+    ui.start()
+    try:
+        body = (
+            b"--boundary\r\nContent-Disposition: form-data; name=\"name\"\r\n\r\nUploaded voice\r\n"
+            b"--boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"custom.onnx\"\r\n\r\nonnx\r\n"
+            b"--boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"custom.onnx.json\"\r\n\r\n{}\r\n"
+            b"--boundary--\r\n"
+        )
+        request = Request(
+            ui.url + "/api/models/upload",
+            data=body,
+            headers={"Content-Type": "multipart/form-data; boundary=boundary"},
+            method="POST",
+        )
+        with urlopen(request) as response:
+            result = json.load(response)
+        assert result["engine"] == "piper"
+        assert result["name"] == "Uploaded voice"
+        assert len(registry.list_models()) == 1
     finally:
         ui.stop()

@@ -70,3 +70,15 @@ class ModelCache(Generic[T]):
     def loaded_ids(self) -> list[str]:
         with self._lock:
             return list(self._loaded)
+
+    def memory_usage(self) -> dict:
+        with self._lock:
+            result = {}
+            for model_id, adapter in self._loaded.items():
+                if not hasattr(adapter, "memory_usage"):
+                    continue
+                try:
+                    result[model_id] = adapter.memory_usage()
+                except Exception:
+                    continue
+            return result

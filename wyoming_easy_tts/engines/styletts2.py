@@ -77,6 +77,7 @@ class StyleTTS2Adapter:
         self._inference = None
         self._torch = None
         self._device = None
+        self._cuda_peak_bytes = 0
 
     def load(self, model: ModelRecord) -> None:
         checkpoint = Path(model.root) / model.metadata["checkpoint"]
@@ -86,7 +87,13 @@ class StyleTTS2Adapter:
         if not source_root.is_absolute():
             source_root = Path(model.root) / source_root
         loader = self._inference_loader or _load_official_inference
+        if self._use_cuda:
+            import torch
+
+            torch.cuda.reset_peak_memory_stats()
         self._inference, self._torch, self._device = loader(source_root, self._use_cuda)
+        if self._use_cuda and self._device == "cuda":
+            self._cuda_peak_bytes = self._torch.cuda.max_memory_allocated()
 
     def unload(self) -> None:
         if self._torch is not None and self._use_cuda:
@@ -94,6 +101,7 @@ class StyleTTS2Adapter:
         self._inference = None
         self._torch = None
         self._device = None
+        self._cuda_peak_bytes = 0
 
     def synthesize(self, text: str) -> Iterable[EngineAudio]:
         if self._inference is None or self._torch is None:
@@ -107,6 +115,11 @@ class StyleTTS2Adapter:
             diffusion_steps=self._diffusion_steps,
             embedding_scale=1,
         )
+        if self._use_cuda and self._device == "cuda":
+            self._cuda_peak_bytes = max(
+                self._cuda_peak_bytes,
+                self._torch.cuda.max_memory_allocated(),
+            )
         pcm = (np.clip(wav, -1, 1) * 32767).astype(np.int16).tobytes()
         yield EngineAudio(pcm=pcm, sample_rate=24000, sample_width=2, channels=1)
 
@@ -118,10 +131,5 @@ class StyleTTS2Adapter:
             process_rss = psutil.Process().memory_info().rss
         except ImportError:
             pass
-        cuda_peak = None
-        if self._torch is not None and self._use_cuda:
-            try:
-                cuda_peak = self._torch.cuda.max_memory_allocated()
-            except Exception:
-                pass
+        cuda_peak = self._cuda_peak_bytes or None if self._torch is not None and self._use_cuda else None
         return MemoryUsage(process_rss_bytes=process_rss, cuda_peak_bytes=cuda_peak)

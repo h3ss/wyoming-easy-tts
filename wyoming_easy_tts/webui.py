@@ -15,6 +15,7 @@ from .audio import WavAudioStore
 from .config import ResolvedConfig, update_config_file
 from .models import ModelRegistry
 from .sqlite_store import SynthesisStore
+from .uploads import parse_multipart, upload_model
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -29,12 +30,14 @@ class WebUI:
         host: str = "0.0.0.0",
         port: int = 8080,
         config: ResolvedConfig | None = None,
+        models_dir=None,
     ) -> None:
         self.registry = registry
         self.cache = cache
         self.store = store
         self.audio_store = audio_store
         self.config = config
+        self.models_dir = models_dir
         self.host = host
         self.port = port
         self._server = None
@@ -71,10 +74,22 @@ class WebUI:
 
     def _state(self) -> dict:
         loaded = set(self.cache.loaded_ids())
+        model_stats = self.store.stats_by_model()
+        memory_usage = self.cache.memory_usage() if hasattr(self.cache, "memory_usage") else {}
         models = []
         for model in self.registry.list_models():
             value = model.as_dict()
             value["loaded"] = model.id in loaded
+            value["stats"] = model_stats.get(model.id)
+            usage = memory_usage.get(model.id)
+            value["memory"] = (
+                {
+                    "process_rss_bytes": usage.process_rss_bytes,
+                    "cuda_peak_bytes": usage.cuda_peak_bytes,
+                }
+                if usage is not None
+                else {}
+            )
             models.append(value)
         syntheses = []
         for record in self.store.recent_syntheses():
@@ -129,8 +144,23 @@ class WebUI:
             def do_POST(self) -> None:
                 path = self._normalized_path()
                 is_model_action = path.startswith("/api/models/") and path.endswith(("/rename", "/delete"))
-                if path not in {"/api/test-voice", "/api/config"} and not is_model_action:
+                if path not in {"/api/test-voice", "/api/config", "/api/models/upload"} and not is_model_action:
                     self._send_bytes(b"Not found\n", "text/plain; charset=utf-8", 404)
+                    return
+                if path == "/api/models/upload":
+                    try:
+                        if ui.models_dir is None:
+                            raise ValueError("Model directory is not configured")
+                        length = int(self.headers.get("Content-Length", "0"))
+                        fields, files = parse_multipart(
+                            self.headers.get("Content-Type", ""),
+                            self.rfile.read(length),
+                        )
+                        record = upload_model(ui.registry, ui.models_dir, files, fields)
+                        ui.cache.reconcile(ui.registry.list_models())
+                        self._send_json(record.as_dict(), status=201)
+                    except (ValueError, OSError) as exc:
+                        self._send_json({"error": str(exc)}, status=400)
                     return
                 try:
                     length = int(self.headers.get("Content-Length", "0"))
