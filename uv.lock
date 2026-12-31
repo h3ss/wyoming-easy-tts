@@ -2170,9 +2170,12 @@ wheels = [
 
 [[package]]
 name = "monotonic-align"
-version = "1.0.0"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/2e/fc/814cbd78dd57880267355179ef74ba24d12daeb68776221f58072ac70643/monotonic_align-1.0.0.tar.gz", hash = "sha256:10bed2cf6f5f3cab716d1d14064cee4c759cd06e0eba63d199306f0c6839ffb1", size = 4807, upload-time = "2023-03-09T03:10:06.281Z" }
+version = "1.2"
+source = { git = "https://github.com/resemble-ai/monotonic_align.git?rev=c6e5e6cb19882164027eb6e35118e841eed9298e#c6e5e6cb19882164027eb6e35118e841eed9298e" }
+dependencies = [
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "numpy", version = "2.6.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+]
 
 [[package]]
 name = "more-itertools"
@@ -4651,7 +4654,7 @@ requires-dist = [
     { name = "einops-exts", marker = "extra == 'styletts2'", specifier = ">=0.0.4" },
     { name = "librosa", marker = "extra == 'styletts2'", specifier = ">=0.10" },
     { name = "matplotlib", marker = "extra == 'styletts2'", specifier = ">=3.8" },
-    { name = "monotonic-align", marker = "extra == 'styletts2'", specifier = "==1.0.0" },
+    { name = "monotonic-align", marker = "extra == 'styletts2'", git = "https://github.com/resemble-ai/monotonic_align.git?rev=c6e5e6cb19882164027eb6e35118e841eed9298e" },
     { name = "munch", marker = "extra == 'styletts2'", specifier = ">=4" },
     { name = "nltk", marker = "extra == 'styletts2'", specifier = ">=3.8" },
     { name = "numpy", marker = "extra == 'dev'", specifier = ">=1.26" },

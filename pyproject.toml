@@ -37,7 +37,7 @@ styletts2 = [
     "typing-extensions>=4.10",
     "phonemizer>=3.2",
     "cached-path>=1.6",
-    "monotonic-align==1.0.0",
+    "monotonic-align @ git+https://github.com/resemble-ai/monotonic_align.git@c6e5e6cb19882164027eb6e35118e841eed9298e",
     "psutil>=6,<8",
 ]
 omnivoice = [
