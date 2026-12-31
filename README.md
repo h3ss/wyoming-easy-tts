@@ -5,7 +5,8 @@ A modular, local Wyoming text-to-speech service with uploadable voice checkpoint
 ## Features
 
 - Wyoming non-streaming and streaming synthesis with dynamic model metadata.
-- Piper and StyleTTS 2 engine adapters behind a common interface.
+- Piper, StyleTTS 2, and OmniVoice engine adapters behind a common interface.
+- Per-model diffusion-step and speed-multiplier controls.
 - SQLite model registry, bounded synthesis history, metrics, and logs.
 - A web dashboard with **Monitor**, **Models**, and **Configuration** tabs.
 - Per-model test-voice modals with WAV playback and configuration save feedback.
@@ -19,9 +20,13 @@ Install the core package and the engine extras you need:
 uv pip install '.[piper]'
 # or
 uv pip install '.[styletts2]'
+# or
+uv pip install '.[omnivoice]'
 ```
 
 StyleTTS 2 also requires Git, eSpeak NG, and its PyTorch/audio dependencies. The protected `StyleTTS2 LJSpeech` bundle is downloaded automatically on first startup. The importable NeuralVox inference fork is GPL-licensed; retain its license and attribution notices when redistributing the model bundle.
+
+OmniVoice uses the Apache-2.0 `k2-fsa/OmniVoice` implementation. Upload a complete local model bundle as a `.tar` voice package so inference does not require a Hugging Face download at runtime.
 
 ## Tests
 

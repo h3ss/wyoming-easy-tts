@@ -16,14 +16,16 @@ voice.onnx.json
 
 A StyleTTS 2 package contains its `.pth` checkpoint and, when required by the checkpoint, a matching YAML config and the required ASR, JDC, and PLBERT auxiliary files.
 
+An OmniVoice package contains `model.safetensors`, `config.json`, `tokenizer.json`, and a local `audio_tokenizer/` directory with its config and safetensors files.
+
 ## voice_config.yml
 
 Required fields:
 
 - `schema_version`: currently `1`.
 - `name`: the initial display name. The importer allows the user to replace it without changing the stable model ID.
-- `engine`: `styletts2` or `piper`.
-- `checkpoint`: a safe relative path to the `.pth` or `.onnx` checkpoint.
+- `engine`: `styletts2`, `piper`, or `omnivoice`.
+- `checkpoint`: a safe relative path to the `.pth`, `.onnx`, or `.safetensors` checkpoint.
 
 Optional fields:
 
@@ -31,6 +33,8 @@ Optional fields:
 - `languages`: list of language tags advertised to Wyoming.
 - `speakers`: list of speaker names for multi-speaker voices.
 - `description`: human-readable description.
+- `diffusion_steps`: positive integer diffusion steps for StyleTTS 2 or OmniVoice.
+- `speed_multiplier`: positive speaking-speed factor; defaults to `1.0`.
 - `attribution`: an object with `name` and `url`.
 - `license`: license or license identifier for the voice files.
 

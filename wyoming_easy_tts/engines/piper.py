@@ -40,9 +40,15 @@ class PiperAdapter:
         self,
         voice_factory: Callable[[str, bool], object] | None = None,
         use_cuda: bool = False,
+        speed_multiplier: float = 1.0,
+        syn_config_factory: Callable | None = None,
     ) -> None:
+        if speed_multiplier <= 0:
+            raise ValueError("Speed multiplier must be positive")
         self._voice_factory = voice_factory
         self._use_cuda = use_cuda
+        self._speed_multiplier = speed_multiplier
+        self._syn_config_factory = syn_config_factory
         self._voice = None
 
     def load(self, model: ModelRecord) -> None:
@@ -64,7 +70,12 @@ class PiperAdapter:
     def synthesize(self, text: str) -> Iterable[EngineAudio]:
         if self._voice is None:
             raise EngineError("Piper voice is not loaded")
-        for chunk in self._voice.synthesize(text):
+        if self._syn_config_factory is None:
+            from piper_tts.config import SynthesisConfig
+
+            self._syn_config_factory = SynthesisConfig
+        syn_config = self._syn_config_factory(length_scale=1.0 / self._speed_multiplier)
+        for chunk in self._voice.synthesize(text, syn_config=syn_config):
             yield EngineAudio(
                 pcm=chunk.audio_int16_bytes,
                 sample_rate=chunk.sample_rate,

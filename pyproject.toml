@@ -40,6 +40,10 @@ styletts2 = [
     "monotonic-align==1.0.0",
     "psutil>=6,<8",
 ]
+omnivoice = [
+    "omnivoice>=0.2.1",
+    "psutil>=6,<8",
+]
 dev = [
     "numpy>=1.26",
     "build>=1.2",

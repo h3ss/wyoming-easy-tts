@@ -65,3 +65,16 @@ def test_delete_removes_regular_model_and_files(tmp_path):
     registry.delete("voice-1")
     assert registry.get("voice-1") is None
     assert not root.exists()
+
+
+def test_update_options_validates_and_persists_values(tmp_path):
+    registry = ModelRegistry(tmp_path / "models.db")
+    root = tmp_path / "voice-1"
+    root.mkdir()
+    registry.register("voice-1", metadata(), root)
+
+    updated = registry.update_options("voice-1", diffusion_steps=8, speed_multiplier=1.25)
+    assert updated.metadata["diffusion_steps"] == 8
+    assert updated.metadata["speed_multiplier"] == 1.25
+    with pytest.raises(ModelError):
+        registry.update_options("voice-1", speed_multiplier=0)

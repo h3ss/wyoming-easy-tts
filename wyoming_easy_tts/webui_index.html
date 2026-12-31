@@ -17,6 +17,8 @@
     [role="tab"][aria-selected="true"] { color: var(--accent); border-color: var(--border); border-bottom-color: var(--accent); background: var(--surface); }
     [role="tabpanel"] { padding-top: 20px; }
     .panel, .model-card, .config-row { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+    .model-options { display: grid; gap: 6px; margin: 8px 0; }
+    .model-options label { display: grid; gap: 4px; margin: 0; }
     .panel { margin-bottom: 20px; }
     label { display: block; color: var(--muted); font-size: .8rem; margin: 10px 0 5px; }
     select, textarea, input, button { font: inherit; border: 1px solid var(--border); border-radius: 7px; padding: 9px; background: var(--bg); color: var(--ink); }
@@ -110,8 +112,8 @@
   <label for="upload-name">Name</label>
   <input id="upload-name" type="text" placeholder="Custom voice">
   <label for="upload-files">Model files</label>
-  <input id="upload-files" type="file" multiple accept=".tar,.pth,.onnx,.onnx.json,.yml,.yaml">
-  <p class="muted">Piper uploads require an .onnx checkpoint and .onnx.json config. StyleTTS 2 uploads accept .pth files with an optional YAML config; .tar voice packages are also supported.</p>
+  <input id="upload-files" type="file" multiple accept=".tar,.pth,.onnx,.onnx.json,.safetensors,.json,.yml,.yaml">
+  <p class="muted">Piper uploads require an .onnx checkpoint and .onnx.json config. StyleTTS 2 uploads accept .pth files with an optional YAML config. OmniVoice requires a complete local model bundle, recommended as a .tar voice package.</p>
   <div class="actions">
     <button id="upload-submit" type="button">Upload</button>
     <button id="upload-close" class="secondary" type="button">Close</button>
@@ -235,6 +237,41 @@
       } else {
         statsInfo.textContent = 'No generations yet';
       }
+      const options = model.options || {};
+      const optionsContainer = document.createElement('div');
+      optionsContainer.className = 'model-options';
+      const addOption = (labelText, key, value, step, min) => {
+        const label = document.createElement('label');
+        label.textContent = labelText;
+        const input = document.createElement('input');
+        input.type = 'number';
+        input.step = step;
+        input.min = min;
+        input.value = value;
+        label.append(input);
+        optionsContainer.append(label);
+        return input;
+      };
+      let diffusionInput = null;
+      if (['styletts2', 'omnivoice'].includes(model.engine)) {
+        diffusionInput = addOption('Diffusion steps', 'diffusion_steps', options.diffusion_steps ?? 5, 1, 1);
+      }
+      const speedInput = addOption('Speed multiplier', 'speed_multiplier', options.speed_multiplier ?? 1.0, 0.1, 0.1);
+      const saveOptions = document.createElement('button');
+      saveOptions.className = 'secondary';
+      saveOptions.textContent = 'Save options';
+      saveOptions.addEventListener('click', async () => {
+        const payload = {speed_multiplier: Number(speedInput.value)};
+        if (diffusionInput) payload.diffusion_steps = Number(diffusionInput.value);
+        try {
+          await post(`api/models/${model.id}/options`, payload);
+          saveOptions.textContent = 'Saved ✓';
+          setTimeout(() => loadState(), 500);
+        } catch (error) {
+          saveOptions.textContent = 'Error';
+        }
+      });
+      optionsContainer.append(saveOptions);
       const actions = document.createElement('div');
       actions.className = 'actions';
       const test = document.createElement('button');
@@ -260,7 +297,7 @@
         await loadState();
       });
       actions.append(test, rename, remove);
-      card.append(title, badges, memoryInfo, statsInfo, actions);
+      card.append(title, badges, memoryInfo, statsInfo, optionsContainer, actions);
       modelsContainer.append(card);
     }
   }

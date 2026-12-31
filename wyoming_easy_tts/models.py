@@ -170,6 +170,40 @@ class ModelRegistry:
                 connection.close()
         return self.get(model_id)  # type: ignore[return-value]
 
+    def update_options(
+        self,
+        model_id: str,
+        diffusion_steps: int | None = None,
+        speed_multiplier: float | None = None,
+    ) -> ModelRecord:
+        record = self.get(model_id)
+        if record is None:
+            raise ModelError(f"Unknown model: {model_id}")
+        metadata = dict(record.metadata)
+        if diffusion_steps is not None:
+            if not isinstance(diffusion_steps, int) or isinstance(diffusion_steps, bool) or diffusion_steps < 1:
+                raise ModelError("Diffusion steps must be a positive integer")
+            metadata["diffusion_steps"] = diffusion_steps
+        if speed_multiplier is not None:
+            try:
+                speed_multiplier = float(speed_multiplier)
+            except (TypeError, ValueError) as exc:
+                raise ModelError("Speed multiplier must be a positive number") from exc
+            if speed_multiplier <= 0:
+                raise ModelError("Speed multiplier must be a positive number")
+            metadata["speed_multiplier"] = speed_multiplier
+        with self._lock:
+            connection = self._open()
+            try:
+                connection.execute(
+                    "UPDATE models SET metadata_json = ?, updated_at = ? WHERE id = ?",
+                    (json.dumps(metadata, sort_keys=True), time.time(), model_id),
+                )
+                connection.commit()
+            finally:
+                connection.close()
+        return self.get(model_id)  # type: ignore[return-value]
+
     def delete(self, model_id: str) -> None:
         record = self.get(model_id)
         if record is None:

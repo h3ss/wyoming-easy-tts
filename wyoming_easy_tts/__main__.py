@@ -14,6 +14,7 @@ from .device import resolve_device_backend
 from .default_models import DefaultModelBootstrap, download_styletts2_default
 from .engines.base import EngineError
 from .engines.piper import PiperAdapter
+from .engines.omnivoice import OmniVoiceAdapter
 from .engines.styletts2 import StyleTTS2Adapter
 from .handler import TtsEventHandler
 from .model_cache import ModelCache
@@ -24,15 +25,30 @@ from .webui import WebUI
 _LOGGER = logging.getLogger(__name__)
 
 
-def load_adapter(model, device: str, diffusion_steps: int = 5):
+def load_adapter(model, device: str, diffusion_steps: int = 5, speed_multiplier: float = 1.0):
+    default_diffusion_steps = 32 if model.engine == "omnivoice" else diffusion_steps
+    model_diffusion_steps = model.metadata.get("diffusion_steps", default_diffusion_steps)
+    model_speed_multiplier = model.metadata.get("speed_multiplier", speed_multiplier)
     if model.engine == "piper":
-        adapter = PiperAdapter(use_cuda=device in {"cuda", "rocm"})
+        adapter = PiperAdapter(
+            use_cuda=device in {"cuda", "rocm"},
+            speed_multiplier=model_speed_multiplier,
+        )
         adapter.load(model)
         return adapter
     if model.engine == "styletts2":
         adapter = StyleTTS2Adapter(
             use_cuda=device in {"cuda", "rocm"},
-            diffusion_steps=diffusion_steps,
+            diffusion_steps=model_diffusion_steps,
+            speed_multiplier=model_speed_multiplier,
+        )
+        adapter.load(model)
+        return adapter
+    if model.engine == "omnivoice":
+        adapter = OmniVoiceAdapter(
+            use_cuda=device in {"cuda", "rocm"},
+            diffusion_steps=model_diffusion_steps,
+            speed_multiplier=model_speed_multiplier,
         )
         adapter.load(model)
         return adapter

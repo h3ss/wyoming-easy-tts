@@ -96,7 +96,7 @@ def _read_metadata(root: Path, name_override: str | None) -> dict[str, Any]:
         raise PackageError(f"voice_config.yml is missing: {', '.join(sorted(missing))}")
     if metadata["schema_version"] != 1:
         raise PackageError("Unsupported voice package schema_version")
-    if metadata["engine"] not in {"styletts2", "piper"}:
+    if metadata["engine"] not in {"styletts2", "piper", "omnivoice"}:
         raise PackageError(f"Unsupported engine: {metadata['engine']!r}")
     if not isinstance(metadata["name"], str) or not metadata["name"].strip():
         raise PackageError("voice name must be a non-empty string")
@@ -113,7 +113,7 @@ def _validate_files(root: Path, metadata: dict[str, Any]) -> None:
     engine = metadata["engine"]
     checkpoint = _safe_path(metadata["checkpoint"])
     checkpoint_path = root.joinpath(*checkpoint.parts)
-    expected_suffix = ".pth" if engine == "styletts2" else ".onnx"
+    expected_suffix = {"styletts2": ".pth", "piper": ".onnx", "omnivoice": ".safetensors"}[engine]
     if checkpoint.suffix != expected_suffix:
         raise PackageError(f"{engine} checkpoint must use {expected_suffix}")
     if not checkpoint_path.is_file():
@@ -131,6 +131,27 @@ def _validate_files(root: Path, metadata: dict[str, Any]) -> None:
                 json.load(handle)
         except (OSError, json.JSONDecodeError) as exc:
             raise PackageError(f"Invalid Piper companion config: {exc}") from exc
+    elif engine == "omnivoice":
+        required = {
+            "config.json",
+            "model.safetensors",
+            "tokenizer.json",
+            "audio_tokenizer/config.json",
+            "audio_tokenizer/model.safetensors",
+        }
+        relative_names = {str(path.relative_to(root)) for path in root.rglob("*") if path.is_file()}
+        missing = required.difference(relative_names)
+        if missing:
+            raise PackageError(f"OmniVoice package is missing: {', '.join(sorted(missing))}")
+        config_name = config_name or "config.json"
+        metadata["config"] = config_name
+        config_path = _safe_path(config_name)
+        config_file = root.joinpath(*config_path.parts)
+        try:
+            with config_file.open(encoding="utf-8") as handle:
+                json.load(handle)
+        except (OSError, json.JSONDecodeError) as exc:
+            raise PackageError(f"Invalid OmniVoice config: {exc}") from exc
     elif config_name is not None:
         config_path = _safe_path(config_name)
         config_file = root.joinpath(*config_path.parts)

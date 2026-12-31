@@ -69,10 +69,14 @@ class StyleTTS2Adapter:
         self,
         use_cuda: bool = False,
         diffusion_steps: int = 5,
+        speed_multiplier: float = 1.0,
         inference_loader: Callable | None = None,
     ) -> None:
+        if speed_multiplier <= 0:
+            raise ValueError("Speed multiplier must be positive")
         self._use_cuda = use_cuda
         self._diffusion_steps = diffusion_steps
+        self._speed_multiplier = speed_multiplier
         self._inference_loader = inference_loader
         self._inference = None
         self._torch = None
@@ -115,6 +119,10 @@ class StyleTTS2Adapter:
             diffusion_steps=self._diffusion_steps,
             embedding_scale=1,
         )
+        if self._speed_multiplier != 1.0 and len(wav) > 0:
+            target_length = max(1, int(len(wav) / self._speed_multiplier))
+            positions = np.linspace(0, len(wav) - 1, target_length)
+            wav = np.interp(positions, np.arange(len(wav)), wav)
         if self._use_cuda and self._device == "cuda":
             self._cuda_peak_bytes = max(
                 self._cuda_peak_bytes,

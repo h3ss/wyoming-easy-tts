@@ -56,3 +56,19 @@ def test_upload_tar_voice_package(tmp_path):
     assert record.engine == "piper"
     assert record.name == "Imported voice"
     assert (record.root / "custom.onnx").is_file()
+
+
+def test_upload_omnivoice_model_bundle(tmp_path):
+    registry = ModelRegistry(tmp_path / "models.db")
+    files = [
+        UploadedFile("config.json", b"{}"),
+        UploadedFile("model.safetensors", b"model"),
+        UploadedFile("tokenizer.json", b"{}"),
+        UploadedFile("audio_tokenizer/config.json", b"{}"),
+        UploadedFile("audio_tokenizer/model.safetensors", b"audio"),
+    ]
+    record = upload_model(registry, tmp_path / "models", files, {"name": "Omni Test"})
+
+    assert record.engine == "omnivoice"
+    assert record.metadata["checkpoint"] == "model.safetensors"
+    assert (record.root / "audio_tokenizer" / "model.safetensors").is_file()

@@ -220,6 +220,8 @@ def test_webui_state_includes_model_metrics(tmp_path):
         assert model["stats"]["mean_realtime_multiplier"] == 2.0
         assert model["memory"]["process_rss_bytes"] == 123
         assert model["memory"]["cuda_peak_bytes"] == 456
+        assert model["options"]["diffusion_steps"] == 5
+        assert model["options"]["speed_multiplier"] == 1.0
     finally:
         ui.stop()
 
@@ -254,5 +256,34 @@ def test_webui_uploads_model(tmp_path):
         assert result["engine"] == "piper"
         assert result["name"] == "Uploaded voice"
         assert len(registry.list_models()) == 1
+    finally:
+        ui.stop()
+
+
+def test_webui_updates_model_options(tmp_path):
+    registry = ModelRegistry(tmp_path / "models.db")
+    root = tmp_path / "voice"
+    root.mkdir()
+    registry.register("voice-1", {"name": "Test voice", "engine": "piper"}, root)
+    ui = WebUI(
+        registry,
+        FakeCache(),
+        SynthesisStore(tmp_path / "history.db"),
+        WavAudioStore(tmp_path / "audio"),
+        host="127.0.0.1",
+        port=0,
+    )
+    ui.start()
+    try:
+        request = Request(
+            ui.url + "/api/models/voice-1/options",
+            data=json.dumps({"diffusion_steps": 8, "speed_multiplier": 1.5}).encode(),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urlopen(request) as response:
+            result = json.load(response)
+        assert result["metadata"]["diffusion_steps"] == 8
+        assert result["metadata"]["speed_multiplier"] == 1.5
     finally:
         ui.stop()

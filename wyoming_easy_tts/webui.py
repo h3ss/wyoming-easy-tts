@@ -90,6 +90,12 @@ class WebUI:
                 if usage is not None
                 else {}
             )
+            value["options"] = {
+                "diffusion_steps": model.metadata.get(
+                    "diffusion_steps", 32 if model.engine == "omnivoice" else 5
+                ),
+                "speed_multiplier": model.metadata.get("speed_multiplier", 1.0),
+            }
             models.append(value)
         syntheses = []
         for record in self.store.recent_syntheses():
@@ -143,7 +149,7 @@ class WebUI:
 
             def do_POST(self) -> None:
                 path = self._normalized_path()
-                is_model_action = path.startswith("/api/models/") and path.endswith(("/rename", "/delete"))
+                is_model_action = path.startswith("/api/models/") and path.endswith(("/rename", "/delete", "/options"))
                 if path not in {"/api/test-voice", "/api/config", "/api/models/upload"} and not is_model_action:
                     self._send_bytes(b"Not found\n", "text/plain; charset=utf-8", 404)
                     return
@@ -170,6 +176,15 @@ class WebUI:
                         return
                     if is_model_action:
                         model_id = path.split("/")[3]
+                        if path.endswith("/options"):
+                            record = ui.registry.update_options(
+                                model_id,
+                                diffusion_steps=payload.get("diffusion_steps"),
+                                speed_multiplier=payload.get("speed_multiplier"),
+                            )
+                            ui.cache.reconcile(ui.registry.list_models())
+                            self._send_json(record.as_dict())
+                            return
                         if path.endswith("/delete"):
                             ui.registry.delete(model_id)
                             ui.cache.reconcile(ui.registry.list_models())

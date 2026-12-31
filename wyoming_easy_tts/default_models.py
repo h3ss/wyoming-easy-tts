@@ -51,6 +51,8 @@ def download_styletts2_default(destination: str | Path) -> PackageImportResult:
         "checkpoint": "Models/LJSpeech/epoch_2nd_00100.pth",
         "config": "Models/LJSpeech/config.yml",
         "languages": ["en-US"],
+        "diffusion_steps": 5,
+        "speed_multiplier": 1.0,
     }
     if (root / "ljinference.py").is_file() and checkpoint.is_file():
         return PackageImportResult(model_id=DEFAULT_MODEL_ID, metadata=metadata, root=root)

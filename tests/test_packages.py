@@ -80,3 +80,30 @@ def test_requires_piper_companion_config(tmp_path):
 
     with pytest.raises(PackageError, match="voice.onnx.json"):
         import_voice_package(archive, tmp_path / "models")
+
+
+def test_imports_omnivoice_package(tmp_path):
+    archive = tmp_path / "omni.tar"
+    make_tar(
+        archive,
+        {
+            "schema_version": 1,
+            "name": "Omni voice",
+            "engine": "omnivoice",
+            "checkpoint": "model.safetensors",
+            "config": "config.json",
+            "diffusion_steps": 32,
+            "speed_multiplier": 1.0,
+        },
+        {
+            "config.json": b"{}",
+            "model.safetensors": b"model",
+            "tokenizer.json": b"{}",
+            "audio_tokenizer/config.json": b"{}",
+            "audio_tokenizer/model.safetensors": b"audio",
+        },
+    )
+
+    result = import_voice_package(archive, tmp_path / "models")
+    assert result.metadata["engine"] == "omnivoice"
+    assert (result.root / "audio_tokenizer" / "model.safetensors").is_file()

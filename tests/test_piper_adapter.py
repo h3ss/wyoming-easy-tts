@@ -41,11 +41,14 @@ def test_piper_adapter_streams_audio_chunks(tmp_path):
     )
 
     class FakeVoice:
-        def synthesize(self, text):
+        def synthesize(self, text, syn_config=None):
             assert text == "Hello"
             yield chunk
 
-    adapter = PiperAdapter(voice_factory=lambda path, use_cuda: FakeVoice())
+    adapter = PiperAdapter(
+        voice_factory=lambda path, use_cuda: FakeVoice(),
+        syn_config_factory=lambda length_scale: SimpleNamespace(length_scale=length_scale),
+    )
     adapter.load(model_with_root)
     audio = list(adapter.synthesize("Hello"))
 
@@ -69,3 +72,20 @@ def test_piper_adapter_reports_cuda_process_memory(monkeypatch):
     monkeypatch.setattr(subprocess, "run", fake_run)
     usage = PiperAdapter(use_cuda=True).memory_usage()
     assert usage.cuda_peak_bytes == 12 * 1024 * 1024
+
+
+def test_piper_adapter_applies_speed_multiplier():
+    captured = {}
+
+    class FakeVoice:
+        def synthesize(self, text, syn_config=None):
+            captured["length_scale"] = syn_config.length_scale
+            return iter([])
+
+    adapter = PiperAdapter(
+        speed_multiplier=2.0,
+        syn_config_factory=lambda length_scale: SimpleNamespace(length_scale=length_scale),
+    )
+    adapter._voice = FakeVoice()
+    list(adapter.synthesize("Hello"))
+    assert captured["length_scale"] == 0.5

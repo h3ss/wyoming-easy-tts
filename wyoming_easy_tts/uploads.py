@@ -9,7 +9,7 @@ import uuid
 from dataclasses import dataclass
 from email.parser import BytesParser
 from email.policy import default
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from .default_models import DEFAULT_MODEL_ID
 from .models import ModelRecord, ModelRegistry
@@ -66,24 +66,37 @@ def upload_model(
         engine = "piper"
     elif any(filename.endswith(".pth") for filename in filenames):
         engine = "styletts2"
+    elif any(filename.endswith(".safetensors") for filename in filenames):
+        engine = "omnivoice"
     else:
         raise ValueError("Unsupported model file type")
-    checkpoint = next(file for file in files if file.filename.endswith((".onnx", ".pth")))
+    checkpoint = next(
+        file for file in files if file.filename.endswith((".onnx", ".pth", ".safetensors"))
+    )
     model_id = f"voice-{uuid.uuid4().hex}"
     root = models_dir / model_id
     temporary = Path(tempfile.mkdtemp(prefix=".upload-", dir=models_dir))
     moved = False
     try:
         for file in files:
-            if Path(file.filename).name != file.filename:
+            relative = PurePosixPath(file.filename)
+            if relative.is_absolute() or ".." in relative.parts:
                 raise ValueError(f"Unsafe upload filename: {file.filename}")
-            (temporary / file.filename).write_bytes(file.content)
+            destination = temporary.joinpath(*relative.parts)
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_bytes(file.content)
+        checkpoint_name = checkpoint.filename
+        for suffix in (".onnx", ".pth", ".safetensors"):
+            checkpoint_name = checkpoint_name.removesuffix(suffix)
         metadata = {
-            "name": fields.get("name") or checkpoint.filename.removesuffix(".onnx").removesuffix(".pth"),
+            "name": fields.get("name") or checkpoint_name,
             "engine": engine,
             "checkpoint": checkpoint.filename,
             "languages": [item.strip() for item in fields.get("languages", "en-US").split(",") if item.strip()],
+            "speed_multiplier": 1.0,
         }
+        if engine in {"styletts2", "omnivoice"}:
+            metadata["diffusion_steps"] = 32 if engine == "omnivoice" else 5
         if engine == "piper":
             configs = [file for file in files if file.filename.endswith(".onnx.json")]
             if len(configs) != 1:
@@ -93,13 +106,25 @@ def upload_model(
             except (OSError, json.JSONDecodeError) as exc:
                 raise ValueError(f"Invalid Piper config: {exc}") from exc
             metadata["config"] = configs[0].filename
-        else:
+        elif engine == "styletts2":
             configs = [file for file in files if file.filename.endswith((".yml", ".yaml"))]
             if configs:
                 metadata["config"] = configs[0].filename
             source_root = models_dir / DEFAULT_MODEL_ID
             if (source_root / "ljinference.py").is_file():
                 metadata["source_root"] = str(source_root)
+        else:
+            required = {
+                "config.json",
+                "model.safetensors",
+                "tokenizer.json",
+                "audio_tokenizer/config.json",
+                "audio_tokenizer/model.safetensors",
+            }
+            missing = required.difference(filenames)
+            if missing:
+                raise ValueError(f"OmniVoice uploads are missing: {', '.join(sorted(missing))}")
+            metadata["config"] = "config.json"
         temporary.replace(root)
         moved = True
         return registry.register(model_id, metadata, root)
