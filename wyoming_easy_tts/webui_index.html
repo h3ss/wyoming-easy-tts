@@ -46,6 +46,8 @@
     .badge.loaded { color: var(--accent); border-color: var(--accent); }
     .actions { display: flex; flex-wrap: wrap; gap: 8px; }
     .actions button { margin-top: 8px; }
+    #upload-progress { margin: 8px 0; }
+    #upload-progress progress { width: 100%; }
     .config-row { margin-bottom: 10px; }
     .config-heading { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
     .config-heading strong { font-size: .9rem; }
@@ -117,6 +119,10 @@
   <div class="actions">
     <button id="upload-submit" type="button">Upload</button>
     <button id="upload-close" class="secondary" type="button">Close</button>
+  </div>
+  <div id="upload-progress" hidden>
+    <progress id="upload-progress-bar" max="100" value="0" aria-label="Upload progress"></progress>
+    <span id="upload-progress-text" aria-live="polite">Uploading… 0%</span>
   </div>
   <p id="upload-error" class="muted" aria-live="polite"></p>
 </dialog>
@@ -404,6 +410,37 @@
   const uploadDialog = document.getElementById('upload-dialog');
   document.getElementById('upload-open').addEventListener('click', () => uploadDialog.showModal());
   document.getElementById('upload-close').addEventListener('click', () => uploadDialog.close());
+  function uploadWithProgress(form) {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      const progress = document.getElementById('upload-progress');
+      const bar = document.getElementById('upload-progress-bar');
+      const text = document.getElementById('upload-progress-text');
+      progress.hidden = false;
+      bar.value = 0;
+      text.textContent = 'Uploading… 0%';
+      xhr.open('POST', 'api/models/upload');
+      xhr.responseType = 'json';
+      xhr.upload.addEventListener('progress', (event) => {
+        if (event.lengthComputable) {
+          const percent = Math.round((event.loaded / event.total) * 100);
+          bar.value = percent;
+          text.textContent = `Uploading… ${percent}%`;
+        } else {
+          text.textContent = 'Uploading…';
+        }
+      });
+      xhr.addEventListener('load', () => {
+        const result = xhr.response || {};
+        if (xhr.status >= 200 && xhr.status < 300) resolve(result);
+        else reject(new Error(result.error || 'Upload failed'));
+      });
+      xhr.addEventListener('error', () => reject(new Error('Network error while uploading.')));
+      xhr.addEventListener('abort', () => reject(new Error('Upload cancelled.')));
+      xhr.send(form);
+    });
+  }
+
   document.getElementById('upload-submit').addEventListener('click', async () => {
     const button = document.getElementById('upload-submit');
     const files = document.getElementById('upload-files').files;
@@ -414,17 +451,18 @@
     const form = new FormData();
     form.append('name', document.getElementById('upload-name').value);
     for (const file of files) form.append('file', file, file.name);
+    const progress = document.getElementById('upload-progress');
     button.disabled = true;
+    document.getElementById('upload-error').textContent = '';
     try {
-      const response = await fetch('api/models/upload', {method: 'POST', body: form});
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || 'Upload failed');
+      const result = await uploadWithProgress(form);
       uploadDialog.close();
       await loadState();
     } catch (error) {
       document.getElementById('upload-error').textContent = error.message;
     } finally {
       button.disabled = false;
+      progress.hidden = true;
     }
   });
   loadState().catch(error => document.getElementById('status').textContent = error.message);

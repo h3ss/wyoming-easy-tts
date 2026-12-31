@@ -4598,6 +4598,7 @@ name = "wyoming-easy-tts"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "python-multipart" },
     { name = "pyyaml" },
     { name = "wyoming", extra = ["zeroconf"] },
 ]
@@ -4669,6 +4670,7 @@ requires-dist = [
     { name = "pydub", marker = "extra == 'styletts2'", specifier = ">=0.25" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8" },
     { name = "pytest-asyncio", marker = "extra == 'dev'", specifier = ">=0.23" },
+    { name = "python-multipart", specifier = ">=0.0.37" },
     { name = "pyyaml", specifier = ">=6,<7" },
     { name = "soundfile", marker = "extra == 'styletts2'", specifier = ">=0.12" },
     { name = "torch", marker = "extra == 'styletts2'", specifier = ">=2.2" },

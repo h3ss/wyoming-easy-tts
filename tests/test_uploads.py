@@ -4,7 +4,7 @@ import io
 import tarfile
 
 from wyoming_easy_tts.models import ModelRegistry
-from wyoming_easy_tts.uploads import UploadedFile, parse_multipart, upload_model
+from wyoming_easy_tts.uploads import UploadedFile, parse_multipart, parse_multipart_stream, upload_model
 
 
 def test_parse_multipart_fields_and_files():
@@ -18,6 +18,32 @@ def test_parse_multipart_fields_and_files():
     assert fields["name"] == "My voice"
     assert files[0].filename == "voice.onnx"
     assert files[0].content == b"onnx-data"
+
+
+def test_parse_multipart_stream_spools_file_content(tmp_path):
+    boundary = "boundary"
+    file_content = b"large-file-content" * 100000
+    body = (
+        b"--boundary\r\n"
+        b"Content-Disposition: form-data; name=\"name\"\r\n\r\n"
+        b"Stream voice\r\n"
+        b"--boundary\r\n"
+        b"Content-Disposition: form-data; name=\"file\"; filename=\"large.tar\"\r\n"
+        b"Content-Type: application/octet-stream\r\n\r\n"
+        + file_content
+        + b"\r\n--boundary--\r\n"
+    )
+
+    fields, files = parse_multipart_stream(
+        "multipart/form-data; boundary=boundary",
+        io.BytesIO(body),
+        len(body),
+        tmp_path,
+    )
+
+    assert fields["name"] == "Stream voice"
+    assert files[0].filename == "large.tar"
+    assert files[0].path.read_bytes() == file_content
 
 
 def test_upload_piper_checkpoint_and_config(tmp_path):

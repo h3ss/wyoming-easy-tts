@@ -7,6 +7,7 @@ requires-python = ">=3.11"
 license = "MIT"
 dependencies = [
     "PyYAML>=6,<7",
+    "python-multipart>=0.0.37",
     "wyoming[zeroconf]>=1.10.2,<2",
 ]
 

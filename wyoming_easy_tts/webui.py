@@ -4,18 +4,21 @@ from __future__ import annotations
 
 import json
 import logging
+import shutil
+import tempfile
 import threading
 import time
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
+from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 from .audio import WavAudioStore
 from .config import ResolvedConfig, update_config_file
 from .models import ModelRegistry
 from .sqlite_store import SynthesisStore
-from .uploads import parse_multipart, upload_model
+from .uploads import parse_multipart_stream, upload_model
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -154,19 +157,31 @@ class WebUI:
                     self._send_bytes(b"Not found\n", "text/plain; charset=utf-8", 404)
                     return
                 if path == "/api/models/upload":
+                    temp_dir = None
                     try:
                         if ui.models_dir is None:
                             raise ValueError("Model directory is not configured")
                         length = int(self.headers.get("Content-Length", "0"))
-                        fields, files = parse_multipart(
-                            self.headers.get("Content-Type", ""),
-                            self.rfile.read(length),
+                        models_dir = Path(ui.models_dir)
+                        models_dir.mkdir(parents=True, exist_ok=True)
+                        temp_dir = Path(
+                            tempfile.mkdtemp(prefix=".upload-stream-", dir=models_dir)
                         )
-                        record = upload_model(ui.registry, ui.models_dir, files, fields)
+                        fields, uploaded_files = parse_multipart_stream(
+                            self.headers.get("Content-Type", ""),
+                            self.rfile,
+                            length,
+                            temp_dir,
+                        )
+                        record = upload_model(ui.registry, ui.models_dir, uploaded_files, fields)
                         ui.cache.reconcile(ui.registry.list_models())
                         self._send_json(record.as_dict(), status=201)
-                    except (ValueError, OSError) as exc:
+                    except Exception as exc:
+                        _LOGGER.warning("Model upload failed: %s", exc)
                         self._send_json({"error": str(exc)}, status=400)
+                    finally:
+                        if temp_dir is not None:
+                            shutil.rmtree(temp_dir, ignore_errors=True)
                     return
                 try:
                     length = int(self.headers.get("Content-Length", "0"))

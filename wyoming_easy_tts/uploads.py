@@ -19,7 +19,8 @@ from .packages import import_voice_package
 @dataclass(frozen=True)
 class UploadedFile:
     filename: str
-    content: bytes
+    content: bytes | None = None
+    path: Path | None = None
 
 
 def parse_multipart(content_type: str, body: bytes) -> tuple[dict[str, str], list[UploadedFile]]:
@@ -42,6 +43,129 @@ def parse_multipart(content_type: str, body: bytes) -> tuple[dict[str, str], lis
     return fields, files
 
 
+class _StreamingMultipartCollector:
+    def __init__(self, temp_dir: Path) -> None:
+        self.temp_dir = temp_dir
+        self.fields: dict[str, str] = {}
+        self.files: list[UploadedFile] = []
+        self._reset_part()
+
+    def _reset_part(self) -> None:
+        self.headers: dict[str, str] = {}
+        self.header_field = bytearray()
+        self.header_value = bytearray()
+        self.part_name = None
+        self.part_filename = None
+        self.field_data = bytearray()
+        self.file_handle = None
+
+    def _part_begin(self) -> None:
+        self._reset_part()
+
+    def _header_begin(self) -> None:
+        self.header_field.clear()
+        self.header_value.clear()
+
+    def _header_field(self, data, start: int, end: int) -> None:
+        self.header_field.extend(data[start:end])
+
+    def _header_value(self, data, start: int, end: int) -> None:
+        self.header_value.extend(data[start:end])
+
+    def _header_end(self) -> None:
+        field = bytes(self.header_field).decode("latin-1").lower()
+        value = bytes(self.header_value).decode("latin-1").strip()
+        self.headers[field] = value
+
+    def _headers_finished(self) -> None:
+        disposition = self.headers.get("content-disposition", "")
+        message = BytesParser(policy=default).parsebytes(
+            f"Content-Disposition: {disposition}\r\n\r\n".encode("latin-1")
+        )
+        self.part_name = message.get_param("name", header="content-disposition")
+        self.part_filename = message.get_param("filename", header="content-disposition")
+        if self.part_filename is not None:
+            self.file_handle = tempfile.NamedTemporaryFile(
+                dir=self.temp_dir, prefix="part-", delete=False
+            )
+
+    def _part_data(self, data, start: int, end: int) -> None:
+        chunk = data[start:end]
+        if self.file_handle is not None:
+            self.file_handle.write(chunk)
+        else:
+            self.field_data.extend(chunk)
+
+    def _part_end(self) -> None:
+        if self.file_handle is not None:
+            handle = self.file_handle
+            handle.close()
+            self.files.append(
+                UploadedFile(filename=self.part_filename or "", path=Path(handle.name))
+            )
+        elif self.part_name is not None:
+            self.fields[self.part_name] = bytes(self.field_data).decode()
+        self.file_handle = None
+
+    def close(self) -> None:
+        if self.file_handle is not None:
+            self.file_handle.close()
+            self.file_handle = None
+
+
+def parse_multipart_stream(
+    content_type: str,
+    stream,
+    content_length: int,
+    temp_dir: str | Path,
+) -> tuple[dict[str, str], list[UploadedFile]]:
+    """Parse a multipart request while spooling file parts to disk."""
+    from python_multipart import MultipartParser
+
+    header = BytesParser(policy=default).parsebytes(
+        f"Content-Type: {content_type}\r\n\r\n".encode("latin-1")
+    )
+    boundary = header.get_param("boundary", header="content-type")
+    if not boundary:
+        raise ValueError("Multipart request is missing a boundary")
+    temp_dir = Path(temp_dir)
+    temp_dir.mkdir(parents=True, exist_ok=True)
+    collector = _StreamingMultipartCollector(temp_dir)
+    parser = MultipartParser(
+        boundary=boundary,
+        callbacks={
+            "on_part_begin": collector._part_begin,
+            "on_header_begin": collector._header_begin,
+            "on_header_field": collector._header_field,
+            "on_header_value": collector._header_value,
+            "on_header_end": collector._header_end,
+            "on_headers_finished": collector._headers_finished,
+            "on_part_data": collector._part_data,
+            "on_part_end": collector._part_end,
+        },
+        max_size=content_length,
+    )
+    remaining = content_length
+    try:
+        while remaining:
+            chunk = stream.read(min(1024 * 1024, remaining))
+            if not chunk:
+                raise ValueError("Multipart request ended early")
+            parser.write(chunk)
+            remaining -= len(chunk)
+        parser.finalize()
+    finally:
+        collector.close()
+    return collector.fields, collector.files
+
+
+def _write_uploaded_file(file: UploadedFile, destination: Path) -> None:
+    if file.path is not None:
+        shutil.copyfile(file.path, destination)
+    else:
+        destination.write_bytes(file.content or b"")
+
+
 def upload_model(
     registry: ModelRegistry,
     models_dir: str | Path,
@@ -55,7 +179,7 @@ def upload_model(
     if len(files) == 1 and files[0].filename.endswith(".tar"):
         archive = models_dir / f".upload-{uuid.uuid4().hex}.tar"
         try:
-            archive.write_bytes(files[0].content)
+            _write_uploaded_file(files[0], archive)
             result = import_voice_package(archive, models_dir, fields.get("name"))
         finally:
             archive.unlink(missing_ok=True)
@@ -84,7 +208,7 @@ def upload_model(
                 raise ValueError(f"Unsafe upload filename: {file.filename}")
             destination = temporary.joinpath(*relative.parts)
             destination.parent.mkdir(parents=True, exist_ok=True)
-            destination.write_bytes(file.content)
+            _write_uploaded_file(file, destination)
         checkpoint_name = checkpoint.filename
         for suffix in (".onnx", ".pth", ".safetensors"):
             checkpoint_name = checkpoint_name.removesuffix(suffix)
