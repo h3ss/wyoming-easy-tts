@@ -6,6 +6,7 @@ import asyncio
 import logging
 from functools import partial
 from pathlib import Path
+from urllib.parse import urlsplit, urlunsplit
 
 from wyoming.server import AsyncServer
 
@@ -13,6 +14,7 @@ from .audio import WavAudioStore
 from .config import load_config
 from .device import resolve_device_backend
 from .default_models import DefaultModelBootstrap, download_styletts2_default
+from .discovery import register_zeroconf
 from .engines.base import EngineError
 from .engines.piper import PiperAdapter
 from .engines.omnivoice import OmniVoiceAdapter
@@ -20,6 +22,7 @@ from .engines.styletts2 import StyleTTS2Adapter
 from .handler import TtsEventHandler
 from .model_cache import ModelCache
 from .models import ModelRegistry
+from .ports import serve_tcp_server, start_tcp_server
 from .sqlite_store import SynthesisStore
 from .webui import WebUI
 
@@ -106,12 +109,46 @@ async def main(argv=None) -> None:
         )
         web_ui.start()
     server = AsyncServer.from_uri(config.values["uri"])
+    handler = partial(TtsEventHandler, registry, cache)
+    zeroconf = None
     try:
-        _LOGGER.info("Starting Wyoming Easy TTS on %s", config.values["uri"])
-        await server.run(partial(TtsEventHandler, registry, cache))
+        if urlsplit(config.values["uri"]).scheme == "tcp" and hasattr(server, "start"):
+            listener = await start_tcp_server(
+                server, handler, config.values["auto_port"]
+            )
+            parsed = urlsplit(config.values["uri"])
+            if server.port != parsed.port:
+                _LOGGER.warning(
+                    "Wyoming port %s is unavailable; using port %s",
+                    parsed.port,
+                    server.port,
+                )
+            host = server.host or "0.0.0.0"
+            netloc_host = f"[{host}]" if ":" in host else host
+            uri = urlunsplit(
+                parsed._replace(netloc=f"{netloc_host}:{server.port}")
+            )
+            zeroconf = await register_zeroconf(
+                config.values["zeroconf"],
+                config.values["zeroconf_name"],
+                server,
+                listener,
+            )
+            _LOGGER.info("Ready on %s", uri)
+            await serve_tcp_server(server, listener)
+        else:
+            zeroconf = await register_zeroconf(
+                config.values["zeroconf"], config.values["zeroconf_name"], server
+            )
+            _LOGGER.info("Ready on %s", config.values["uri"])
+            await server.run(handler)
     finally:
-        if web_ui is not None:
-            web_ui.stop()
+        try:
+            if zeroconf is not None:
+                await zeroconf.async_close()
+        finally:
+            if web_ui is not None:
+                web_ui.stop()
 
 
 def run() -> None:

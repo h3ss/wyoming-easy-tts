@@ -9,6 +9,7 @@ A modular, local Wyoming text-to-speech service with uploadable voice checkpoint
 - Per-model diffusion-step and speed-multiplier controls.
 - SQLite model registry, bounded synthesis history, metrics, and logs.
 - Streaming multipart uploads with browser progress reporting.
+- Home Assistant mDNS discovery with automatic TCP port fallback.
 - A web dashboard with **Monitor**, **Models**, and **Configuration** tabs.
 - Per-model test-voice modals with WAV playback and configuration save feedback.
 - Per-model memory and performance metrics, plus raw checkpoint and `.tar` voice-package uploads.
