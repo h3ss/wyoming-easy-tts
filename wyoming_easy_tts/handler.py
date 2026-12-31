@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import time
 import uuid
 from typing import Callable, Iterable
@@ -47,6 +48,7 @@ class TtsEventHandler(AsyncEventHandler):
         self._stream_audio_started = False
         self._stream_voice = None
         self._stream_text_parts = []
+        self._stream_buffer = ""
         self._stream_chunks = []
         self._stream_model = None
         self._stream_generation_seconds = 0.0
@@ -68,6 +70,7 @@ class TtsEventHandler(AsyncEventHandler):
             self._stream_audio_started = False
             self._stream_voice = start.voice
             self._stream_text_parts = []
+            self._stream_buffer = ""
             self._stream_chunks = []
             self._stream_model = None
             self._stream_generation_seconds = 0.0
@@ -76,15 +79,15 @@ class TtsEventHandler(AsyncEventHandler):
             return True
         if SynthesizeChunk.is_type(event.type):
             if self._streaming:
-                # Buffer HA's text chunks so the model sees one coherent request.
-                self._stream_text_parts.append(
-                    SynthesizeChunk.from_event(event).text
-                )
+                text = SynthesizeChunk.from_event(event).text
+                self._stream_text_parts.append(text)
+                self._stream_buffer += text
+                await self._flush_paragraphs()
             return True
         if SynthesizeStop.is_type(event.type):
             if self._streaming:
-                if self._stream_text_parts:
-                    await self._synthesize_chunk(" ".join(self._stream_text_parts))
+                if self._stream_buffer.strip():
+                    await self._synthesize_chunk(self._stream_buffer)
                 if self._stream_audio_started:
                     await self.write_event(AudioStop().event())
                 await self.write_event(SynthesizeStopped().event())
@@ -94,6 +97,7 @@ class TtsEventHandler(AsyncEventHandler):
                 self._stream_audio_started = False
                 self._stream_voice = None
                 self._stream_text_parts = []
+                self._stream_buffer = ""
                 self._stream_chunks = []
                 self._stream_model = None
                 self._stream_generation_seconds = 0.0
@@ -137,6 +141,17 @@ class TtsEventHandler(AsyncEventHandler):
             )
         await self._send_audio(chunks)
 
+    async def _flush_paragraphs(self) -> None:
+        # Flush only at blank-line boundaries; the final remainder is sent at stop.
+        while True:
+            match = re.search(r"\r?\n[ \t]*\r?\n", self._stream_buffer)
+            if match is None:
+                return
+            paragraph = self._stream_buffer[: match.end()]
+            self._stream_buffer = self._stream_buffer[match.end() :]
+            if paragraph.strip():
+                await self._synthesize_chunk(paragraph)
+
     async def _synthesize_chunk(self, text: str) -> None:
         adapter = self._adapter(self._stream_voice)
         model = self._active_model
@@ -172,7 +187,7 @@ class TtsEventHandler(AsyncEventHandler):
     async def _record_streaming(self) -> None:
         response_latency_ms = (time.perf_counter() - self._stream_request_started) * 1000
         await self._record_synthesis(
-            " ".join(self._stream_text_parts),
+            "".join(self._stream_text_parts),
             self._stream_model,
             self._stream_chunks,
             self._stream_generation_seconds,

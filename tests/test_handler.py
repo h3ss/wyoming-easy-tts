@@ -202,10 +202,27 @@ async def test_streaming_synthesis_records_one_combined_request():
         SynthesizeStart(voice=SynthesizeVoice(name="Second")).event()
     )
     await handler.handle_event(SynthesizeChunk(text="Hello").event())
-    await handler.handle_event(SynthesizeChunk(text="world").event())
+    await handler.handle_event(SynthesizeChunk(text=" world").event())
     await handler.handle_event(SynthesizeStop().event())
 
     assert len(store.records) == 1
     assert store.records[0]["text"] == "Hello world"
     assert store.records[0]["model_id"] == "second"
     assert cache.adapter.texts == ["Hello world"]
+
+
+async def test_streaming_synthesis_flushes_complete_paragraphs():
+    handler, _ = make_handler()
+    texts = []
+
+    async def synthesize(text):
+        texts.append(text)
+
+    handler._synthesize_chunk = synthesize
+    await handler.handle_event(SynthesizeStart().event())
+    await handler.handle_event(SynthesizeChunk(text="First paragraph.\n").event())
+    assert texts == []
+    await handler.handle_event(SynthesizeChunk(text="\nSecond paragraph.").event())
+    assert texts == ["First paragraph.\n\n"]
+    await handler.handle_event(SynthesizeStop().event())
+    assert texts == ["First paragraph.\n\n", "Second paragraph."]
