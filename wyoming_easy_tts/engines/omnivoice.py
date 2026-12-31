@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Callable, Iterable
 
+from ..components import ensure_omnivoice_audio_tokenizer
 from ..models import ModelRecord
 from .base import EngineAudio, EngineError, MemoryUsage
 
@@ -32,6 +33,8 @@ class OmniVoiceAdapter:
         diffusion_steps: int = 32,
         speed_multiplier: float = 1.0,
         model_loader: Callable | None = None,
+        shared_dir: str | Path | None = None,
+        component_downloader: Callable[[Path], None] | None = None,
     ) -> None:
         if diffusion_steps < 1:
             raise ValueError("Diffusion steps must be positive")
@@ -41,6 +44,8 @@ class OmniVoiceAdapter:
         self._diffusion_steps = diffusion_steps
         self._speed_multiplier = speed_multiplier
         self._model_loader = model_loader
+        self._shared_dir = Path(shared_dir).expanduser() if shared_dir is not None else None
+        self._component_downloader = component_downloader
         self._model = None
         self._torch = None
         self._cuda_peak_bytes = 0
@@ -51,6 +56,19 @@ class OmniVoiceAdapter:
         config = root / "config.json"
         if not checkpoint.is_file() or not config.is_file():
             raise EngineError(f"OmniVoice model files are incomplete: {root}")
+        if self._shared_dir is not None:
+            audio_tokenizer = root / "audio_tokenizer"
+            if not audio_tokenizer.exists():
+                shared_root = ensure_omnivoice_audio_tokenizer(
+                    self._shared_dir,
+                    self._component_downloader,
+                )
+                if audio_tokenizer.is_symlink():
+                    audio_tokenizer.unlink()
+                audio_tokenizer.symlink_to(
+                    shared_root / "audio_tokenizer",
+                    target_is_directory=True,
+                )
         if self._use_cuda:
             import torch
 

@@ -4,7 +4,7 @@
 
 ## Archive layout
 
-A package must contain `voice_config.yml` at the archive root. All referenced files are relative to that root. The initial format accepts regular files and directories only; links, special files, absolute paths, `..` path components, duplicate entries, and archives larger than 2 GiB are rejected.
+A package must contain `voice_config.yml` at the archive root. All referenced files are relative to that root. The initial format accepts regular files and directories only; links, special files, absolute paths, `..` path components, duplicate entries, and archives larger than 8 GiB are rejected.
 
 A minimal Piper package contains:
 
@@ -16,7 +16,7 @@ voice.onnx.json
 
 A StyleTTS 2 package contains its `.pth` checkpoint and, when required by the checkpoint, a matching YAML config and the required ASR, JDC, and PLBERT auxiliary files.
 
-An OmniVoice package contains `model.safetensors`, `config.json`, `tokenizer.json`, and a local `audio_tokenizer/` directory with its config and safetensors files.
+An OmniVoice package contains `model.safetensors`, `config.json`, and `tokenizer.json`; `tokenizer_config.json` and `chat_template.jinja` are also recommended. The service fetches the shared `audio_tokenizer/` components once into a central cache instead of requiring them in every package.
 
 ## voice_config.yml
 

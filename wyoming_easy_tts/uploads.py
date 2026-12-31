@@ -118,8 +118,6 @@ def upload_model(
                 "config.json",
                 "model.safetensors",
                 "tokenizer.json",
-                "audio_tokenizer/config.json",
-                "audio_tokenizer/model.safetensors",
             }
             missing = required.difference(filenames)
             if missing:

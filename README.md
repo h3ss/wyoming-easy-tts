@@ -26,7 +26,7 @@ uv pip install '.[omnivoice]'
 
 StyleTTS 2 also requires Git, eSpeak NG, and its PyTorch/audio dependencies. The protected `StyleTTS2 LJSpeech` bundle is downloaded automatically on first startup. The importable NeuralVox inference fork is GPL-licensed; retain its license and attribution notices when redistributing the model bundle.
 
-OmniVoice uses the Apache-2.0 `k2-fsa/OmniVoice` implementation. Upload a complete local model bundle as a `.tar` voice package so inference does not require a Hugging Face download at runtime.
+OmniVoice uses the Apache-2.0 `k2-fsa/OmniVoice` implementation. Upload a fine-tuned model bundle as a `.tar` voice package. The service fetches the shared `audio_tokenizer/` components once into a central cache beside the models directory, so each fine-tune does not need to duplicate them.
 
 ## Tests
 

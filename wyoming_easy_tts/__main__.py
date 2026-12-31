@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from functools import partial
+from pathlib import Path
 
 from wyoming.server import AsyncServer
 
@@ -25,7 +26,13 @@ from .webui import WebUI
 _LOGGER = logging.getLogger(__name__)
 
 
-def load_adapter(model, device: str, diffusion_steps: int = 5, speed_multiplier: float = 1.0):
+def load_adapter(
+    model,
+    device: str,
+    diffusion_steps: int = 5,
+    speed_multiplier: float = 1.0,
+    shared_dir: str | Path | None = None,
+):
     default_diffusion_steps = 32 if model.engine == "omnivoice" else diffusion_steps
     model_diffusion_steps = model.metadata.get("diffusion_steps", default_diffusion_steps)
     model_speed_multiplier = model.metadata.get("speed_multiplier", speed_multiplier)
@@ -49,6 +56,7 @@ def load_adapter(model, device: str, diffusion_steps: int = 5, speed_multiplier:
             use_cuda=device in {"cuda", "rocm"},
             diffusion_steps=model_diffusion_steps,
             speed_multiplier=model_speed_multiplier,
+            shared_dir=shared_dir,
         )
         adapter.load(model)
         return adapter
@@ -72,9 +80,15 @@ async def main(argv=None) -> None:
         lambda: download_styletts2_default(config.values["models_dir"]),
     )
     bootstrap.ensure()
+    shared_dir = Path(config.values["models_dir"]).expanduser().parent / "shared"
     cache = ModelCache(
         config.values["model_slots"],
-        loader=lambda model: load_adapter(model, device_backend, config.values["diffusion_steps"]),
+        loader=lambda model: load_adapter(
+            model,
+            device_backend,
+            config.values["diffusion_steps"],
+            shared_dir=shared_dir,
+        ),
         unloader=lambda adapter: adapter.unload(),
     )
     cache.reconcile(registry.list_models())

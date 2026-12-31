@@ -6,6 +6,7 @@ import tarfile
 import pytest
 import yaml
 
+import wyoming_easy_tts.packages as package_module
 from wyoming_easy_tts.packages import PackageError, import_voice_package
 
 
@@ -99,11 +100,13 @@ def test_imports_omnivoice_package(tmp_path):
             "config.json": b"{}",
             "model.safetensors": b"model",
             "tokenizer.json": b"{}",
-            "audio_tokenizer/config.json": b"{}",
-            "audio_tokenizer/model.safetensors": b"audio",
         },
     )
 
     result = import_voice_package(archive, tmp_path / "models")
     assert result.metadata["engine"] == "omnivoice"
-    assert (result.root / "audio_tokenizer" / "model.safetensors").is_file()
+    assert not (result.root / "audio_tokenizer").exists()
+
+
+def test_archive_limit_supports_large_omnivoice_finetunes():
+    assert package_module._MAX_ARCHIVE_BYTES >= 8 * 1024**3

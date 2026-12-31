@@ -90,16 +90,22 @@ def test_load_omnivoice_adapter_uses_model_options(monkeypatch, tmp_path):
     created = {}
 
     class FakeAdapter:
-        def __init__(self, use_cuda, diffusion_steps, speed_multiplier):
-            created.update(use_cuda=use_cuda, diffusion_steps=diffusion_steps, speed_multiplier=speed_multiplier)
+        def __init__(self, use_cuda, diffusion_steps, speed_multiplier, shared_dir):
+            created.update(
+                use_cuda=use_cuda,
+                diffusion_steps=diffusion_steps,
+                speed_multiplier=speed_multiplier,
+                shared_dir=shared_dir,
+            )
 
         def load(self, model):
             created["model"] = model
 
     monkeypatch.setattr(main_module, "OmniVoiceAdapter", FakeAdapter)
-    adapter = main_module.load_adapter(record, device="cuda")
+    adapter = main_module.load_adapter(record, device="cuda", shared_dir=tmp_path / "shared")
     assert isinstance(adapter, FakeAdapter)
     assert created["use_cuda"] is True
     assert created["diffusion_steps"] == 16
     assert created["speed_multiplier"] == 1.5
+    assert created["shared_dir"] == tmp_path / "shared"
     assert created["model"].id == record.id

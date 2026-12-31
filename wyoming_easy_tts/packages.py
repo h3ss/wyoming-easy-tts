@@ -14,7 +14,7 @@ from typing import Any
 
 import yaml
 
-_MAX_ARCHIVE_BYTES = 2 * 1024 * 1024 * 1024
+_MAX_ARCHIVE_BYTES = 8 * 1024 * 1024 * 1024
 _MAX_MEMBERS = 10000
 
 
@@ -136,8 +136,6 @@ def _validate_files(root: Path, metadata: dict[str, Any]) -> None:
             "config.json",
             "model.safetensors",
             "tokenizer.json",
-            "audio_tokenizer/config.json",
-            "audio_tokenizer/model.safetensors",
         }
         relative_names = {str(path.relative_to(root)) for path in root.rglob("*") if path.is_file()}
         missing = required.difference(relative_names)

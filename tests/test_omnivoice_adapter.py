@@ -49,3 +49,31 @@ def test_omnivoice_adapter_passes_generation_options(tmp_path):
     assert captured["speed"] == 1.25
     assert chunks[0].sample_rate == 24000
     assert len(chunks[0].pcm) == 8
+
+
+def test_omnivoice_adapter_fetches_and_links_shared_audio_tokenizer(tmp_path):
+    model_root = tmp_path / "model"
+    model_root.mkdir()
+    (model_root / "config.json").write_text("{}")
+    (model_root / "model.safetensors").write_bytes(b"model")
+    shared_dir = tmp_path / "shared"
+    downloaded = []
+
+    def downloader(target):
+        downloaded.append(target)
+        audio_tokenizer = target / "audio_tokenizer"
+        audio_tokenizer.mkdir(parents=True)
+        (audio_tokenizer / "config.json").write_text("{}")
+        (audio_tokenizer / "model.safetensors").write_bytes(b"audio")
+        (audio_tokenizer / "preprocessor_config.json").write_text("{}")
+
+    adapter = OmniVoiceAdapter(
+        shared_dir=shared_dir,
+        component_downloader=downloader,
+        model_loader=lambda root, use_cuda: object(),
+    )
+    adapter.load(model(model_root))
+
+    assert downloaded
+    assert (model_root / "audio_tokenizer").is_symlink()
+    assert (model_root / "audio_tokenizer" / "model.safetensors").read_bytes() == b"audio"

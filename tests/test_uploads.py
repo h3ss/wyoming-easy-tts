@@ -64,11 +64,9 @@ def test_upload_omnivoice_model_bundle(tmp_path):
         UploadedFile("config.json", b"{}"),
         UploadedFile("model.safetensors", b"model"),
         UploadedFile("tokenizer.json", b"{}"),
-        UploadedFile("audio_tokenizer/config.json", b"{}"),
-        UploadedFile("audio_tokenizer/model.safetensors", b"audio"),
     ]
     record = upload_model(registry, tmp_path / "models", files, {"name": "Omni Test"})
 
     assert record.engine == "omnivoice"
     assert record.metadata["checkpoint"] == "model.safetensors"
-    assert (record.root / "audio_tokenizer" / "model.safetensors").is_file()
+    assert not (record.root / "audio_tokenizer").exists()

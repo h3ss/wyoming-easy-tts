@@ -113,7 +113,7 @@
   <input id="upload-name" type="text" placeholder="Custom voice">
   <label for="upload-files">Model files</label>
   <input id="upload-files" type="file" multiple accept=".tar,.pth,.onnx,.onnx.json,.safetensors,.json,.yml,.yaml">
-  <p class="muted">Piper uploads require an .onnx checkpoint and .onnx.json config. StyleTTS 2 uploads accept .pth files with an optional YAML config. OmniVoice requires a complete local model bundle, recommended as a .tar voice package.</p>
+  <p class="muted">Piper uploads require an .onnx checkpoint and .onnx.json config. StyleTTS 2 uploads accept .pth files with an optional YAML config. OmniVoice accepts a fine-tuned model bundle; the shared audio tokenizer is fetched automatically.</p>
   <div class="actions">
     <button id="upload-submit" type="button">Upload</button>
     <button id="upload-close" class="secondary" type="button">Close</button>
