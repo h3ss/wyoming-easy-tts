@@ -26,6 +26,9 @@ class FakeCache:
     def reconcile(self, models):
         return None
 
+    def reload(self, model_id):
+        return None
+
     def touch(self, model_id):
         return FakeAdapter()
 

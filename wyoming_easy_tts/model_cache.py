@@ -71,6 +71,14 @@ class ModelCache(Generic[T]):
         with self._lock:
             return list(self._loaded)
 
+    def reload(self, model_id: str) -> None:
+        with self._lock:
+            if model_id not in self._loaded:
+                return
+            value = self._loaded.pop(model_id)
+            self._unloader(value)
+            self._loaded[model_id] = self._loader(self._models[model_id])
+
     def memory_usage(self) -> dict:
         with self._lock:
             result = {}

@@ -65,3 +65,24 @@ def test_memory_usage_collects_loaded_adapters():
     usage = cache.memory_usage()
     assert usage["a"].process_rss_bytes == 123
     assert usage["a"].cuda_peak_bytes == 456
+
+
+def test_reload_loads_updated_model_options():
+    loaded = []
+    unloaded = []
+
+    def loader(model):
+        value = model.metadata.get("speed_multiplier", 1.0)
+        loaded.append(value)
+        return value
+
+    cache = ModelCache(1, loader, unloaded.append)
+    cache.reconcile([record("a")])
+    assert cache.touch("a") == 1.0
+    updated = record("a")
+    updated.metadata["speed_multiplier"] = 1.5
+    cache.reconcile([updated])
+    cache.reload("a")
+
+    assert loaded == [1.0, 1.5]
+    assert unloaded == [1.0]

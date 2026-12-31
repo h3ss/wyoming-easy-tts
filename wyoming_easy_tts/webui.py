@@ -183,6 +183,7 @@ class WebUI:
                                 speed_multiplier=payload.get("speed_multiplier"),
                             )
                             ui.cache.reconcile(ui.registry.list_models())
+                            ui.cache.reload(model_id)
                             self._send_json(record.as_dict())
                             return
                         if path.endswith("/delete"):
