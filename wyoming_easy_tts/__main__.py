@@ -109,7 +109,9 @@ async def main(argv=None) -> None:
         )
         web_ui.start()
     server = AsyncServer.from_uri(config.values["uri"])
-    handler = partial(TtsEventHandler, registry, cache)
+    handler = partial(
+        TtsEventHandler, registry, cache, store=store, audio_store=audio_store
+    )
     zeroconf = None
     try:
         if urlsplit(config.values["uri"]).scheme == "tcp" and hasattr(server, "start"):

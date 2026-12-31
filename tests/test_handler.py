@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from wyoming.audio import AudioChunk, AudioStart, AudioStop
 from wyoming.info import Describe
-from wyoming.tts import Synthesize, SynthesizeChunk, SynthesizeStart, SynthesizeStop, SynthesizeStopped
+from wyoming.tts import Synthesize, SynthesizeChunk, SynthesizeStart, SynthesizeStop, SynthesizeStopped, SynthesizeVoice
 
 from wyoming_easy_tts.engines.base import EngineAudio
 from wyoming_easy_tts.handler import TtsEventHandler
@@ -82,3 +82,117 @@ async def test_streaming_synthesis_emits_audio_and_stopped():
         "audio-stop",
         "synthesize-stopped",
     ]
+
+
+async def test_streaming_synthesis_uses_voice_from_start_event():
+    models = [
+        ModelRecord("first", "First", "piper", "/tmp/first", {}, False),
+        ModelRecord("second", "Second", "piper", "/tmp/second", {}, False),
+    ]
+
+    class Registry:
+        def list_models(self):
+            return models
+
+    class Cache:
+        def __init__(self):
+            self.touched = []
+
+        def reconcile(self, models):
+            pass
+
+        def touch(self, model_id):
+            self.touched.append(model_id)
+            return FakeAdapter()
+
+    cache = Cache()
+    handler, _ = make_handler()
+    handler._registry = Registry()
+    handler._cache = cache
+
+    await handler.handle_event(
+        SynthesizeStart(voice=SynthesizeVoice(name="Second")).event()
+    )
+    await handler.handle_event(SynthesizeChunk(text="Hello").event())
+    await handler.handle_event(SynthesizeStop().event())
+
+    assert cache.touched == ["second"]
+
+
+async def test_wyoming_synthesis_is_recorded():
+    class Store:
+        def __init__(self):
+            self.records = []
+
+        def add_synthesis(self, **kwargs):
+            self.records.append(kwargs)
+
+    class AudioStore:
+        def save(self, pcm, record_id, **kwargs):
+            return f"{record_id}.wav"
+
+    store = Store()
+    handler = TtsEventHandler(
+        FakeRegistry(),
+        FakeCache(FakeAdapter()),
+        reader=None,
+        writer=None,
+        store=store,
+        audio_store=AudioStore(),
+    )
+
+    async def write_event(event):
+        pass
+
+    handler.write_event = write_event
+    await handler.handle_event(Synthesize(text="Hello").event())
+
+    assert len(store.records) == 1
+    assert store.records[0]["text"] == "Hello"
+
+
+async def test_streaming_synthesis_records_one_combined_request():
+    models = [
+        ModelRecord("first", "First", "piper", "/tmp/first", {}, False),
+        ModelRecord("second", "Second", "piper", "/tmp/second", {}, False),
+    ]
+
+    class Registry:
+        def list_models(self):
+            return models
+
+    class Cache:
+        def reconcile(self, models):
+            pass
+
+        def touch(self, model_id):
+            return FakeAdapter()
+
+    class Store:
+        def __init__(self):
+            self.records = []
+
+        def add_synthesis(self, **kwargs):
+            self.records.append(kwargs)
+
+    class AudioStore:
+        def save(self, pcm, record_id, **kwargs):
+            return f"{record_id}.wav"
+
+    store = Store()
+    handler, _ = make_handler()
+    handler._registry = Registry()
+    handler._cache = Cache()
+    handler._store = store
+    handler._audio_store = AudioStore()
+
+    await handler.handle_event(
+        SynthesizeStart(voice=SynthesizeVoice(name="Second")).event()
+    )
+    await handler.handle_event(SynthesizeChunk(text="Hello").event())
+    await handler.handle_event(SynthesizeChunk(text="world").event())
+    await handler.handle_event(SynthesizeStop().event())
+
+    assert len(store.records) == 1
+    assert store.records[0]["text"] == "Hello world"
+    assert store.records[0]["model_id"] == "second"
