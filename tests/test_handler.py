@@ -161,12 +161,23 @@ async def test_streaming_synthesis_records_one_combined_request():
         def list_models(self):
             return models
 
+    class RecordingAdapter(FakeAdapter):
+        def __init__(self):
+            self.texts = []
+
+        def synthesize(self, text):
+            self.texts.append(text)
+            yield from super().synthesize(text)
+
     class Cache:
+        def __init__(self):
+            self.adapter = RecordingAdapter()
+
         def reconcile(self, models):
             pass
 
         def touch(self, model_id):
-            return FakeAdapter()
+            return self.adapter
 
     class Store:
         def __init__(self):
@@ -180,9 +191,10 @@ async def test_streaming_synthesis_records_one_combined_request():
             return f"{record_id}.wav"
 
     store = Store()
+    cache = Cache()
     handler, _ = make_handler()
     handler._registry = Registry()
-    handler._cache = Cache()
+    handler._cache = cache
     handler._store = store
     handler._audio_store = AudioStore()
 
@@ -196,3 +208,4 @@ async def test_streaming_synthesis_records_one_combined_request():
     assert len(store.records) == 1
     assert store.records[0]["text"] == "Hello world"
     assert store.records[0]["model_id"] == "second"
+    assert cache.adapter.texts == ["Hello world"]

@@ -76,10 +76,15 @@ class TtsEventHandler(AsyncEventHandler):
             return True
         if SynthesizeChunk.is_type(event.type):
             if self._streaming:
-                await self._synthesize_chunk(SynthesizeChunk.from_event(event).text)
+                # Buffer HA's text chunks so the model sees one coherent request.
+                self._stream_text_parts.append(
+                    SynthesizeChunk.from_event(event).text
+                )
             return True
         if SynthesizeStop.is_type(event.type):
             if self._streaming:
+                if self._stream_text_parts:
+                    await self._synthesize_chunk(" ".join(self._stream_text_parts))
                 if self._stream_audio_started:
                     await self.write_event(AudioStop().event())
                 await self.write_event(SynthesizeStopped().event())
@@ -144,7 +149,6 @@ class TtsEventHandler(AsyncEventHandler):
                 self._stream_first_audio_latency_ms = (
                     time.perf_counter() - self._stream_request_started
                 ) * 1000
-            self._stream_text_parts.append(text)
             self._stream_chunks.extend(chunks)
         for chunk in chunks:
             if not self._stream_audio_started:
